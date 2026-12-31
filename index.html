@@ -173,7 +173,7 @@ function draw() {
     if ($(id).dataset.h !== h) { $(id).innerHTML = h; $(id).dataset.h = h; }
   };
   bar('modes', Object.entries(MODES).map(([k,m]) => [k,m[0]]), s.mode, 'm');
-  bar('speeds', [1,2,3,4,5].map(n => [n,'x'+n]), s.speed, 'v');
+  bar('speeds', [1,2,3,4,5,10].map(n => [n,'x'+n]), s.speed, 'v');
   bar('tabs', [['ev','☄️ อีเวนต์'],['summon','สุ่ม'],['hero','ตัวละคร'],['gear','เกียร์'],['art','อาร์ติแฟกต์'],['shop','ร้านเพชร'],['code','โค้ด']], tab, 't');
   $('team').innerHTML = team().map(card).join('');
   const html = PANELS[tab]();
@@ -792,7 +792,7 @@ dps = () => {
   const el = t.reduce((a,i) => a + power(i)*elemMul(i), 0) / sum;
   const raw = dpsBefore() * el * (1 + gearPct()/100) * (1 + effects().length*.1);
   const lock = phase ? 5 : 3; // ตัวล็อกพลัง: บอสต้องอยู่อย่างน้อย 3 วิ (ร่างรวม 5 วิ)
-  return Math.min(raw, max / (lock * s.speed));
+  return Math.min(raw, max / lock);
 };
 
 const spawnBefore = spawn;
@@ -1130,6 +1130,85 @@ setInterval(hello, 2000);
 const lib = document.createElement('script');
 lib.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
 document.head.append(lib);
+
+// ========== Fusion Power Point ==========
+s.fp = s.fp || 0; s.fl = s.fl || {};
+const FP = {R:1, SR:3, SSR:10, UR:40, SECRET:500, 'E-ternal':5000};
+const powerBase = power;
+power = i => powerBase(i) * 1.25 ** (s.fl[i] || 0); // สแต็กทบกันทุกเลเวล
+const fpCost = i => 5 + 2*(s.fl[i] || 0);
+const heroBase = PANELS.hero;
+PANELS.hero = () => row(`<b>Fusion Power Point: ${fmt(s.fp)}</b>`, '<button data-f="break">แยกตัวซ้ำ</button>')
+  + heroBase() + row('<b>อัปพลังฮีโร่</b> (เลเวลละ x1.25)')
+  + Object.keys(s.own).map(i => row(`${HEROES[i][0]} Lv.${s.fl[i] || 0}/60<br>พลัง ${fmt(power(i))}`,
+      (s.fl[i] || 0) < 60 ? `<span><button data-f="up:${i}">${fpCost(i)} แต้ม</button> <button data-f="max:${i}">อัปสุด</button></span>` : 'เต็ม')).join('');
+document.addEventListener('click', e => {
+  const [cmd, i] = (e.target.closest('button')?.dataset.f || '').split(':');
+  if (!cmd) return;
+  if (cmd === 'break') {
+    let got = 0;
+    Object.keys(s.own).forEach(k => { got += (s.own[k]-1) * FP[HEROES[k][2]]; s.own[k] = 1; });
+    s.fp += got; say(got ? `แยกชิ้นส่วนได้ ${fmt(got)} แต้ม` : 'ยังไม่มีตัวซ้ำ');
+  } else {
+    let n = 0;
+    while ((s.fl[i] || 0) < 60 && s.fp >= fpCost(i)) { s.fp -= fpCost(i); s.fl[i] = (s.fl[i] || 0) + 1; n++; if (cmd === 'up') break; }
+    say(n ? `อัปพลัง +${n} เลเวล` : 'แต้มไม่พอ');
+  }
+  save(); draw();
+});
+
+// ========== เพชร x10 (แอดมินรวมเป็น x100) ==========
+const winGems = win;
+win = () => {
+  const before = s.gem;
+  winGems();
+  const gain = s.gem - before; // VIP ได้ x2 อยู่แล้ว จึงคูณอีก 50
+  if (gain > 0) { s.gem += gain * ((s.vip ? 50 : 10) - 1); save(); }
+};
+
+// ========== ชื่อผู้เล่น + ของขวัญ ==========
+const NAMES_P = ['เดวิด','มินนี่','เคน','ลูน่า','โซระ','ฟ้าใส','เจ','นีโม่'];
+const clean = t => String(t).replace(/[<>&"'`]/g, '').trim().slice(0, 12);
+s.name = clean(s.name || '') || NAMES_P[Math.random()*NAMES_P.length | 0] + (Math.random()*100 | 0);
+let friendName = 'เพื่อน';
+const GIFT = {gem:100000, fp:50};
+const netBase = netDraw;
+netDraw = () => {
+  netBase();
+  if (net.hidden) return;
+  let box = net.querySelector('#me');
+  if (!box) { box = document.createElement('div'); box.id = 'me'; net.firstElementChild.after(box); }
+  box.innerHTML = row(`<input id="nm" maxlength="12" value="${s.name}">`, '<button data-n="name">ตั้งชื่อ</button>')
+    + (conn && conn.open ? row(`🎁 ของขวัญให้ <b>${friendName}</b>`,
+      `<span><button data-n="gift:gem">เพชร ${fmt(GIFT.gem)}</button> <button data-n="gift:fp">${GIFT.fp} แต้ม</button></span>`) : '');
+  net.dataset.h = '';
+};
+const netClick = net.onclick;
+net.onclick = e => {
+  const [cmd, k] = (e.target.closest('button')?.dataset.n || '').split(':');
+  if (cmd === 'name') { s.name = clean($('nm').value) || s.name; note = 'ชื่อของคุณ: ' + s.name; send({type:'name', name:s.name}); save(); }
+  if (cmd === 'gift') {
+    const key = k === 'gem' ? 'gem' : 'fp';
+    if (!conn || !conn.open) return;
+    if (s[key] < GIFT[key]) note = 'มีไม่พอส่ง';
+    else { s[key] -= GIFT[key]; send({type:'gift', key}); note = 'ส่งของขวัญแล้ว'; save(); }
+  }
+  netClick(e);
+};
+const wireBase = wire;
+wire = c => {
+  wireBase(c);
+  c.on('open', () => send({type:'name', name:s.name}));
+  c.on('data', m => {
+    if (m?.type === 'name') friendName = clean(m.name) || 'เพื่อน';
+    if (m?.type === 'gift' && Object.hasOwn(GIFT, m.key)) {
+      s[m.key] += GIFT[m.key];
+      note = `${friendName} ส่ง${m.key === 'gem' ? 'เพชร' : 'แต้ม Fusion'} ${fmt(GIFT[m.key])} ให้คุณ`; say(note); save(); draw();
+    }
+    netDraw();
+  });
+};
+save(); draw();
 </script>
 </body>
 </html>
