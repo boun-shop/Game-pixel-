@@ -1646,5 +1646,477 @@ sl.oninput=()=>{volume=+sl.value;if(master)master.gain.value=volume;try{localSto
 vr.querySelector('button').onclick=()=>{save();try{sessionStorage.removeItem('afkUser')}catch(e){}location.reload()};
 s.boss=RAID[wantBoss]?wantBoss:0;spawn();raidBar();lastPanel='';draw();
 </script>
+<script>
+/* =====================================================================
+   ⚖️ BALANCE PATCH v1.0 — มัดรวมทุกการปรับสมดุลไว้ที่เดียว
+   ไม่แก้โค้ดเดิมแม้แต่บรรทัดเดียว (ห่อทับด้วย wrapper ทั้งหมด)
+   1) เลือดบอสอินฟินิตี้โตแบบมีเพดาน (แก้บั๊ก "ตีไม่ตาย" ในชั้นสูง)
+   2) เติมของดรอปให้บอสที่เดิม "ดรอปแค่เพชร"
+   3) เพดานพลัง/เศรษฐกิจไม่ให้ตัวเลขระเบิด
+   4) เพิ่มการันตีดรอป (pity) + แท็บ ⚖️ สมดุล สำหรับดูตัวเลขสด
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  /* ---------- ค่าปรับหลัก (แก้ที่นี่ที่เดียว) ---------- */
+  const C = {
+    hpBase: 300,          // เลือดบอสอินฟินิตี้ ชั้น 1
+    hpEarly: 50,          // ชั้น 1-50 โต 1.18 เท่า/ชั้น
+    hpLate: 1.03,         // หลังชั้น 50 โตช้าลง 3%/ชั้น
+    hpLateCap: 1000,      // เพดานการโตช่วงท้าย (เท่า) -> กันเลือดพุ่งไม่จำกัด
+    goldRate: 0.06,       // บอสทองคำ 6% (เดิม 10%)
+    goldHp: 2,            // บอสทองเลือด x2 (เดิมโดนคูณซ้ำเป็น x9)
+    gemCap: { inf: 6000 },// เพดานเพชรต่อการชนะ 1 ครั้ง
+    botRate: 0.04,        // ดรอปเกียร์บอทธิรรมดา 4% (เดิม 0.1%)
+    botPity: 25,          // การันตีทุก 25 ตัว
+    piecePity: 12,        // การันตีชิ้นส่วนบอสอินฟินิตี้ทุก 12 ตัว
+    gearMax: 150          // ดาบคู่ใจสูงสุด
+  };
+
+  const infHp = f => C.hpBase
+    * Math.pow(1.18, Math.min(Math.max(f, 1) - 1, C.hpEarly))
+    * Math.min(Math.pow(C.hpLate, Math.max(0, Math.min(f - 51, 400))), C.hpLateCap);
+
+  /* ---------- 1) เลือดบอสอินฟินิตี้ ---------- */
+  const spawnOld = spawn;
+  spawn = function () {
+    spawnOld();
+    if (s.mode !== 'inf') return;
+    golden = Math.random() < C.goldRate;                    // สุ่มทองคำใหม่ (ไม่คูณเลือดซ้ำ)
+    hp = max = Math.round(infHp(s.floor) * (golden ? C.goldHp : 1));
+  };
+
+  /* ---------- 2) เติมของดรอปให้บอสที่ไม่มีของดรอป ---------- */
+  addItem('crow', 'เคียวครอนอส', 'Common', 45, .32, SWORD, {a:'#7f1d1d', b:'#111827', y:'#ef4444'});
+  addItem('croc', 'ผ้าคลุมแวมไพร์', 'Epic', 90, .07, CAPE, {a:'#450a0a', b:'#111827', y:'#f87171'});
+  addItem('crol', 'หัวใจอมตะครอนอส', 'Legendary', 260, .012, CAPE, {a:'#7c2d12', b:'#450a0a', y:'#fde047'});
+  addItem('lvw', 'กรามมังกรลาวา', 'Common', 55, .32, SWORD, {a:'#ea580c', b:'#7c2d12', y:'#fde047'});
+  addItem('lvc', 'เกล็ดลาวา', 'Epic', 110, .07, CAPE, {a:'#b91c1c', b:'#7c2d12', y:'#fbbf24'});
+  addItem('lvl', 'หัวใจลาวา', 'Legendary', 300, .012, CAPE, {a:'#f97316', b:'#7c2d12', y:'#fef3c7'});
+  addItem('vdw', 'ดาบดาวตก', 'Common', 65, .32, SWORD, {a:'#312e81', b:'#0f172a', y:'#a5b4fc'});
+  addItem('vdc', 'ผ้าคลุมกาแล็กซี', 'Epic', 130, .07, CAPE, {a:'#1e1b4b', b:'#0b1020', y:'#c4b5fd'});
+  addItem('vdl', 'มงกุฎราชันอวกาศ', 'Eternal', 500, .012, CAPE, {a:'#0f172a', b:'#312e81', y:'#e0e7ff'});
+  BOSSDROP[3] = ['crow', 'croc', 'crol'];   // ครอนอส
+  BOSSDROP[4] = ['lvw', 'lvc', 'lvl'];      // พญามังกรลาวา
+  BOSSDROP[5] = ['vdw', 'vdc', 'vdl'];      // จอมราชันอวกาศ
+
+  /* เก็บของแรร์ให้ realistically ถึงมือ (เดิม 0.0001% = ไม่มีวันได้) */
+  SP.gun.p = .01;  SP.spell.p = .01;
+  SP.sf.p = .02;   SP.si.p = .02;
+  SP.dust.p = .6;  SP.cape.p = .002;  SP.neck.p = .0005;  SP.glove.p = .0001;
+  INF.forEach((_, i) => { SP['b' + i + 'w'].p = .3; SP['b' + i + 'c'].p = .06; });
+
+  /* ---------- 3) เพดานพลังไม่ให้เวอร์เกิน ---------- */
+  TR[3][2] = .35;    // คม II: +50% -> +35%
+  TR[5][2] = .6;     // สายฟ้าฟาด: +80% -> +60%
+  TR[6][2] = 1.5;    // SECRET ราชันเงา: +300% -> +150%
+  const gearAct = ACT.gear;
+  ACT.gear = function () {
+    if (s.gear >= C.gearMax) return say('ดาบคู่ใจเต็มขั้น Lv.' + C.gearMax + ' แล้ว');
+    gearAct();
+  };
+
+  /* ---------- 4) เศรษฐกิจ + ดรอป + การันตี ---------- */
+  const pieceSnap = id => infKeys(id).map(k => has(k)?.c || 0).join('|');
+  function botDrop(w0) {
+    s.botPity = (s.botPity || 0) + 1;
+    const idx = ((w0 % BOTS.length) + BOTS.length) % BOTS.length;
+    if (!(s.vip || Math.random() < C.botRate || s.botPity >= C.botPity)) return;
+    const x = Math.random();
+    const j = x < .75 ? 0 : x < .95 ? 1 : 2;
+    const k = 'n' + idx + '_' + j;
+    if ((has(k)?.c || 0) >= 10) return;
+    give(k); s.botPity = 0;
+    say('บอทดรอปเกียร์: ' + SP[k].n);
+  }
+  function piecePity(id, before) {
+    if (!id && id !== 0) return;
+    if (pieceSnap(id) !== before) { s.piecePity = 0; return; }   // ได้ของแล้ว = รีเซ็ต
+    s.piecePity = (s.piecePity || 0) + 1;
+    if (s.piecePity < C.piecePity) return;
+    s.piecePity = 0;
+    const k = id < 0 ? 'kw' : 'b' + id + 'w';
+    if ((has(k)?.c || 0) < 10) { give(k); say('รับประกันดรอป: ' + SP[k].n); }
+  }
+  const winOld = win;
+  win = function () {
+    const inf = s.mode === 'inf';
+    const idBefore = inf ? infId() : null;
+    const before = inf ? pieceSnap(idBefore) : '';
+    const gem0 = s.gem, wins0 = s.wins || 0, floor0 = s.floor;
+    winOld();
+    const cap = C.gemCap[s.mode];
+    if (cap && s.gem - gem0 > cap) s.gem = gem0 + cap;
+    if ((s.wins || 0) > wins0) botDrop(wins0);
+    if (inf && s.floor > floor0) piecePity(idBefore, before);
+    save();
+  };
+
+  /* ---------- 5) แท็บ ⚖️ สมดุล + แถบสถานะสด ---------- */
+  $('hptext').insertAdjacentHTML('afterend', '<p id="bal" style="color:#9fc0ff;font-size:12px"></p>');
+  setInterval(() => {
+    const el = $('bal'); if (!el) return;
+    const d = dps(), m = max || 1;
+    const tKill = d <= 0 ? 99 : Math.min(99, m / Math.min(d, m / 2));
+    const need = m / 2;
+    const ok = d >= need;
+    el.textContent = '⚖️ ใช้เวลาฆ่า ~' + tKill.toFixed(1) + ' วิ | พลังที่แนะนำ ' + fmt(need)
+      + (s.mode === 'inf' ? ' | ชั้น ' + s.floor : '')
+      + (ok ? ' ✅ พลังพอ' : ' ⚠️ พลังยังไม่พอ');
+  }, 300);
+
+  PANELS.balance = () => row('<b>⚖️ แพตช์สมดุล v1.0</b>', s.vip ? 'แอดมิน' : 'เปิดใช้')
+    + row('เลือดบอสอินฟินิตี้', 'โตมีเพดาน สูงสุด ' + fmt(infHp(9999)))
+    + row('บอสทองคำ', Math.round(C.goldRate * 100) + '% • เลือด x' + C.goldHp)
+    + row('เพดานเพชร/ชนะ (อินฟินิตี้)', fmt(C.gemCap.inf))
+    + row('ดาบคู่ใจสูงสุด', 'Lv.' + C.gearMax)
+    + row('ดรอปเกียร์บอทธรรมดา', Math.round(C.botRate * 100) + '% • การันตีทุก ' + C.botPity + ' ตัว')
+    + row('การันตีชิ้นส่วนบอสอินฟินิตี้', 'ทุก ' + C.piecePity + ' ตัว')
+    + row('บัฟเทรดสูงสุด', 'คม +' + Math.round(TR[3][2] * 100) + '% • ราชันเงา +' + Math.round(TR[6][2] * 100) + '%')
+    + row('<b>เลือดบอสตามชั้น</b>')
+    + [1, 10, 50, 100, 250, 500, 1000, 2000].map(f => row('ชั้น ' + f, fmt(infHp(f)) + ' (แนะนำ ' + fmt(infHp(f) / 2) + ')')).join('')
+    + row('<b>ของที่เพิ่มใหม่</b>')
+    + row('ครอนอส', pic('crow') + pic('croc') + pic('crol'))
+    + row('พญามังกรลาวา', pic('lvw') + pic('lvc') + pic('lvl'))
+    + row('จอมราชันอวกาศ', pic('vdw') + pic('vdc') + pic('vdl'));
+
+  const dropOld = dropList;
+  dropList = () => {
+    let extra = '';
+    if (s.mode === 'raid' && s.boss >= 3) {
+      const list = BOSSDROP[s.boss] || [];
+      extra = row('<b>ของบอสนี้ (แพตช์สมดุล)</b>')
+        + list.map(k => row(`${pic(k)} ${SP[k].n}<br><span style="color:${RCOL[RANK[k]]}">${RANK[k]}</span>`,
+          s.vip ? '100%' : (SP[k].p * 100) + '%')).join('');
+    } else if (s.mode !== 'inf') {
+      extra = row('<b>ดรอปเกียร์บอทธรรมดา (แพตช์สมดุล)</b>',
+        s.vip ? '100%' : Math.round(C.botRate * 100) + '% / การันตี ' + C.botPity + ' ตัว');
+    } else {
+      extra = row('<b>การันตีชิ้นส่วนบอส</b>', 'ทุก ' + C.piecePity + ' ตัว (' + (s.piecePity || 0) + '/' + C.piecePity + ')');
+    }
+    return dropOld() + extra;
+  };
+
+  const drawOld = draw;
+  draw = function () {
+    drawOld();
+    const t = $('tabs');
+    if (t && !t.querySelector('[data-t=balance]')) {
+      t.insertAdjacentHTML('beforeend', '<button data-t="balance">⚖️ สมดุล</button>');
+    }
+    const b = t && t.querySelector('[data-t=balance]');
+    if (b) b.className = tab === 'balance' ? 'on' : '';
+  };
+
+  save(); draw();
+})();
+</script>
+
+<script>
+/* =====================================================================
+   ⚖️ PATCH v1.1 — แก้บั๊ก + ของใหม่ (ต่อจาก v1.0)
+   A) แก้บั๊ก team เป็น string/number -> สกิลตัวละคร "โดน cancel"
+   B) ของซ้ำในเกียร์: +12%/ซ้ำ เพดาน 10 เกินแล้วแปลงเป็นเพชร
+   C) บอสใหม่ 2 ตัว + เกียร์ใหม่ให้บอสที่ไม่มีของ + ปรับเพชรทุกบอส
+   D) แท็บ 🎯 เลือกด่าน: เลือกบอสแล้วเลือกระดับ ง่าย/ยาก/นรก ได้
+   E) แทงค์ใหม่ 3 ตัว พร้อมโล่+ชุดเกราะอัปเกรดได้
+   F) ด่าน Infinity Watch ใหม่ 3 ช่วง
+   G) แก้บั๊กบอสเก่า (ครอนอส, ทวิน, ดรอปบอสธรรมดา, index บอส)
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  const P = {
+    dup: .12, dupMax: 10,      // ของซ้ำ
+    gemCapKill: 25000,         // เพดานเพชรต่อการชนะ
+    raidMult: [1, 2.2, 5],     // เลือดบอสเรด ง่าย/ยาก/นรก
+    raidGem: [1, 2, 4],        // เพชรบอสเรด ง่าย/ยาก/นรก
+    armorMax: 5
+  };
+
+  /* ---------- 0) toast แจ้งเตือนลอย (เดิมข้อความอยู่บนสุด มองไม่เห็น) ---------- */
+  document.head.insertAdjacentHTML('beforeend',
+    '<style>#toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);max-width:92%;' +
+    'background:#0b1a4aee;border:2px solid #e9a93b;color:#fff;padding:8px 12px;border-radius:10px;' +
+    'font-size:13px;z-index:70;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center}' +
+    '#toast.on{opacity:1}</style>');
+  const toast = document.createElement('div');
+  toast.id = 'toast';
+  document.body.append(toast);
+  let toastT;
+  new MutationObserver(() => {
+    const t = $('msg').textContent;
+    if (!t) return;
+    toast.textContent = t;
+    toast.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => toast.classList.remove('on'), 2200);
+  }).observe($('msg'), { childList: true, characterData: true, subtree: true });
+
+  /* ---------- A) บั๊กใหญ่: ทีมเก็บ id เป็น string แต่สกิลเช็ค number ---------- */
+  s.team = (s.team || []).map(Number).filter(i => HEROES[i]);
+  const teamOld = team;
+  team = () => teamOld().map(Number).filter(i => HEROES[i]);
+  const skOld = useSkill;
+  useSkill = i => skOld(Number(i));
+  Object.keys(s.own).forEach(k => { if (!HEROES[k]) delete s.own[k]; });
+
+  /* ---------- B) ของซ้ำในเกียร์ ---------- */
+  s.salvage = s.salvage || 0;
+  limit = () => {
+    s.inv.filter(x => SP[x.k]).forEach(x => {
+      x.c = Math.max(1, Math.min(P.dupMax, x.c || 1));
+      x.v = Math.round(SP[x.k].v * (1 + P.dup * (x.c - 1)) * (1 + .1 * (x.lv || 0)));
+    });
+    Object.keys(s.own).forEach(i => {
+      if (['SECRET', 'E-ternal'].includes(HEROES[i]?.[2])) s.own[i] = Math.min(10, s.own[i]);
+    });
+  };
+  const giveOld = give;
+  give = k => {                       // ของซ้ำเกิน 10 -> แลกเพชร
+    const x = has(k);
+    if (x && (x.c || 1) >= P.dupMax) {
+      s.salvage += Math.round(SP[k].v * 20);
+      s.gem += Math.round(SP[k].v * 20);
+      say(`ของซ้ำเต็ม 10 แล้ว: ${SP[k].n} แลกเป็น ${fmt(Math.round(SP[k].v * 20))}💎`);
+      return;
+    }
+    giveOld(k);
+  };
+
+  /* ---------- C) เพชรทุกบอส + เกียร์ใหม่ ---------- */
+  Object.assign(MODES.easy, ['ง่าย', '👺', 200, 40]);
+  Object.assign(MODES.hard, ['ยาก', '👹', 3000, 200]);
+  Object.assign(MODES.insane, ['โคตรยาก', '🐲', 60000, 2500]);
+  Object.assign(MODES.inf, ['อินฟินิตี้', '👾', 300, 30]);
+  Object.assign(MODES.xmas, ['คริสต์มาส', '🎅', 15000, 1200]);
+  RAID[0].gem = 600; RAID[1].gem = 2500; RAID[2].gem = 9000;
+  RAID[3].gem = 20000; RAID[4].gem = 32000; RAID[5].gem = 50000;
+
+  // เกียร์ของบอสธรรมดา (เดิมมีแต่บอสเรด)
+  addItem('ezw', 'ดาบฝึกหัดผู้กล้า', 'Common', 30, .25, SWORD, {a:'#94a3b8', b:'#475569', y:'#cbd5e1'});
+  addItem('ezc', 'ผ้าคลุมหน้าใหม่', 'Common', 25, .2, CAPE, {a:'#64748b', b:'#334155', y:'#e2e8f0'});
+  addItem('hdw', 'ขวานทมิฬ', 'Epic', 85, .12, SWORD, {a:'#b91c1c', b:'#450a0a', y:'#fca5a5'});
+  addItem('hdc', 'คลุมไหล่กระดูก', 'Epic', 75, .1, CAPE, {a:'#7c2d12', b:'#292524', y:'#fde68a'});
+  addItem('isw', 'ดาบมังกรคลั่ง', 'Legendary', 240, .05, SWORD, {a:'#6b21a8', b:'#1e1b4b', y:'#f0abfc'});
+  addItem('isc', 'ผ้าคลุมลาวา', 'Legendary', 220, .05, CAPE, {a:'#7f1d1d', b:'#450a0a', y:'#f97316'});
+  addItem('xmw', 'ไม้เท้าไอติมศักดิ์สิทธิ์', 'Secret', 380, .03, SWORD, {a:'#e0f2fe', b:'#38bdf8', y:'#fde047'});
+  addItem('xmc', 'ผ้าคลุมซานต้า', 'Secret', 360, .03, CAPE, {a:'#b91c1c', b:'#7f1d1d', y:'#fef3c7'});
+
+  // บอสใหม่ 2 ตัว
+  RAID.push({ n: 'อสูรนาฬิกาเลือด', hp: 2500000, gem: 70000, lv: 5, art: 9 },
+            { n: 'ผู้เฝ้าอนันต์', hp: 5000000, gem: 90000, lv: 6, art: 8 });
+  BOSSDROP.push(['cw1', 'cw2', 'cw3'], ['aw1', 'aw2', 'aw3']);
+  addItem('cw1', 'เข็มนาฬิกาเลือด', 'Common', 90, .3, SWORD, {a:'#7f1d1d', b:'#1f2937', y:'#f87171'});
+  addItem('cw2', 'โล่เฟืองกาลเวลา', 'Epic', 200, .08, CAPE, {a:'#1f2937', b:'#7f1d1d', y:'#fbbf24'});
+  addItem('cw3', 'หัวใจนาฬิกา', 'Legendary', 420, .015, CAPE, {a:'#450a0a', b:'#111827', y:'#fde047'});
+  addItem('aw1', 'ดาบผู้เฝ้า', 'Epic', 240, .3, SWORD, {a:'#312e81', b:'#0b1020', y:'#a5b4fc'});
+  addItem('aw2', 'ผ้าคลุมอนันต์', 'Legendary', 480, .08, CAPE, {a:'#0f172a', b:'#312e81', y:'#e0e7ff'});
+  addItem('aw3', 'มงกุฎไร้กาล', 'Eternal', 900, .015, CAPE, {a:'#0b1020', b:'#1e1b4b', y:'#fff7cc'});
+
+  // ด่าน Infinity Watch: ของใหม่
+  addItem('vw1', 'เศษนาฬิกาอนันต์', 'Epic', 260, .004, SWORD, {a:'#0ea5e9', b:'#0c4a6e', y:'#e0f2fe'});
+  addItem('vw2', 'โล่กาลเวลาอนันต์', 'Legendary', 520, .002, CAPE, {a:'#0369a1', b:'#082f49', y:'#7dd3fc'});
+  addItem('vw3', 'หัวใจอินฟินิตี้', 'Eternal', 1100, .0008, CAPE, {a:'#082f49', b:'#020617', y:'#e0f2fe'});
+
+  /* ---------- G) แก้บั๊กบอสเก่า ---------- */
+  // บอสธรรมดาเคยดรอปแต่อาร์ติแฟกต์ (NAMES.g ไม่ถูกใช้เลย) -> ออกเกียร์ด้วย
+  const dropOld = drop;
+  drop = level => {
+    if (Math.random() < .45) {
+      const t = 'g';
+      const it = { id: Date.now() + Math.random().toString(36).slice(2, 6), t,
+        n: NAMES.g[Math.random() * 4 | 0], v: Math.round((12 + Math.random() * 20) * level) };
+      s.inv.push(it);
+      return `${it.n} +${it.v}%`;
+    }
+    return dropOld(level);
+  };
+
+  /* ---------- D) บอสเรด: เลือกความยาก ---------- */
+  const spawnRaid = spawn;
+  spawn = function () {
+    spawnRaid();
+    if (s.mode !== 'raid') return;
+    const m = P.raidMult[s.rlvl || 0] || 1;
+    if (m > 1) hp = max = Math.round(max * m);
+  };
+
+  /* ---------- เศรษฐกิจ + ด่าน Infinity Watch + ดรอป ---------- */
+  const WATCH = [
+    { f: 6000, n: 'หอนาฬิกา', dot: .8, heal: 0, tag: '⏱' },
+    { f: 10000, n: 'อินฟินิตี้วอตช์', dot: 1.5, heal: .006, tag: '⏳' },
+    { f: 20000, n: 'ไร้กาลเวลา', dot: 2.5, heal: .012, tag: '🕳' }
+  ];
+  const watchOf = () => s.mode === 'inf' ? WATCH.filter(w => s.floor >= w.f).pop() : null;
+
+  const winOld2 = win;
+  win = function () {
+    const raid = s.mode === 'raid', lvl = s.rlvl || 0, b = s.boss;
+    const gem0 = s.gem;
+    winOld2();
+    if (raid && lvl > 0 && RAID[b]) {
+      s.gem += Math.round(RAID[b].gem * (P.raidGem[lvl] - 1));
+    }
+    const cap = raid ? P.gemCapKill * 16 : P.gemCapKill;   // บอสเรดเพดานสูงกว่า
+    if (s.gem - gem0 > cap) s.gem = gem0 + cap;
+    // แก้บั๊กเดิม: ร่างรวมทวินเลือดคงที่ 300k ไม่สนระดับความยาก
+    if (raid && s.boss === 2 && phase === 1 && max === 300000) {
+      const m = P.raidMult[lvl] || 1;
+      if (m > 1) hp = max = Math.round(300000 * m);
+    }
+    // ดรอปพิเศษจาก Infinity Watch
+    if (s.mode === 'inf' && s.floor >= 10000 && !s.vip) {
+      [['vw1', .004], ['vw2', .002], ['vw3', .0008]].forEach(([k, p]) => {
+        if (Math.random() < p) { give(k); say('ดรอปจากอินฟินิตี้วอตช์: ' + SP[k].n); }
+      });
+    }
+    save();
+  };
+  setInterval(() => {
+    const w = watchOf();
+    if (!w || s.god || hp <= 0) return;
+    const dt = .1 * s.speed;
+    thp -= w.dot * dt;
+    if (w.heal) hp = Math.min(max, hp + max * w.heal * dt);
+  }, 100);
+
+  /* ---------- E) แทงค์ใหม่ 3 ตัว + โล่/ชุดเกราะ ---------- */
+  const SHIELD = ['rrrrrrr', 'rzzzzzr', 'rzzbzzr', 'rzzzzzr', 'rzzzzzr', '.rzzzr.', '.rzzzr.', '.rzzzr.', '..rrr..'];
+  const TANKS = [
+    { id: 25, n: 'อัศวินโล่ศักดิ์สิทธิ์', r: 'SSR', pow: 260, cost: 4000, hair: '#f8fafc', emblem: '#fde047', elem: 'ไฟ' },
+    { id: 26, n: 'ผู้พิทักษ์ปราสาทเหล็ก', r: 'UR', pow: 760, cost: 18000, hair: '#94a3b8', emblem: '#38bdf8', elem: 'สายฟ้า' },
+    { id: 27, n: 'ไททันเกราะเพชร', r: 'SECRET', pow: 3200, cost: 65000, hair: '#67e8f9', emblem: '#a78bfa', elem: 'น้ำ' }
+  ];
+  const ARMOR_TIER = [
+    { a: '#a8a29e', b: '#57534e', y: '#d6d3d1' },   // 0 เหล็กขึ้นสนิม
+    { a: '#cbd5e1', b: '#64748b', y: '#e2e8f0' },   // 1 เหล็ก
+    { a: '#fcd34d', b: '#a16207', y: '#fff7cc' },   // 2 ทอง
+    { a: '#fde68a', b: '#b45309', y: '#fffbeb' },   // 3 ทองคำขาว
+    { a: '#a5f3fc', b: '#0e7490', y: '#e0f2fe' },   // 4 น้ำแข็งนิรันดร์
+    { a: '#e9d5ff', b: '#6b21a8', y: '#fdf4ff' }    // 5 เพชรม่วง
+  ];
+  s.ar = s.ar || {};
+  // แทงค์ = ตัวฮีโร่ + โล่ใหญ่ + พู่หมวก สีเปลี่ยนตามระดับเกราะ (วาด 2 เท่าให้ดูตัวใหญ่กว่า)
+  const tankSprite = t => {
+    const tier = ARMOR_TIER[Math.min(P.armorMax, s.ar[t.id] || 0)];
+    const body = sprite(HERO, { h: t.hair, c: tier.a, s: '#ffd2a6', k: '#111', w: tier.y });
+    const cell = 3, sw = SHIELD[0].length * cell, sh = SHIELD.length * cell;
+    const b1 = document.createElement('canvas');
+    b1.width = body.width + sw - 12;
+    b1.height = Math.max(body.height + 3, sh);
+    const x = b1.getContext('2d');
+    x.imageSmoothingEnabled = false;
+    x.drawImage(body, sw - 12, 3);
+    // พู่หมวก
+    x.fillStyle = t.emblem;
+    x.fillRect(sw - 12 + body.width / 2 - 9, 0, 18, 3);
+    const cellAt = (r, q) => (SHIELD[r] || '')[q] || '.';
+    const top = () => b1.height - sh;
+    SHIELD.forEach((row, r) => [...row].forEach((ch, q) => {
+      if (ch === '.') return;
+      x.fillStyle = ch === 'r' ? tier.b : ch === 'b' ? t.emblem : tier.a;
+      x.fillRect(q * cell, top() + r * cell, cell, cell);
+    }));
+    SHIELD.forEach((row, r) => [...row].forEach((ch, q) => {
+      if (ch === '.') return;
+      const px = q * cell, py = top() + r * cell;
+      x.fillStyle = '#0b0b18';
+      if (cellAt(r - 1, q) === '.') x.fillRect(px, py, cell, 1);
+      if (cellAt(r + 1, q) === '.') x.fillRect(px, py + cell - 1, cell, 1);
+      if (cellAt(r, q - 1) === '.') x.fillRect(px, py, 1, cell);
+      if (cellAt(r, q + 1) === '.') x.fillRect(px + cell - 1, py, 1, cell);
+    }));
+    const out = document.createElement('canvas');
+    out.width = b1.width * 2; out.height = b1.height * 2;
+    const o = out.getContext('2d');
+    o.imageSmoothingEnabled = false;
+    o.drawImage(b1, 0, 0, out.width, out.height);
+    SPR[t.id] = out; ICONS[t.id] = out.toDataURL();
+  };
+  TANKS.forEach(t => {
+    HEROES[t.id] = [t.n, '🛡️', t.r, t.pow];
+    tankSprite(t);
+    ELEM[t.id] = t.elem;
+    TANK.push(t.id);
+    VOICE[t.id] = () => { play([196, 262, 196], 'sawtooth', .1, .18, .12); crunch(.25); };
+  });
+  // โล่/เกราะ = ฟื้นเลือดทีม
+  const armorRegen = () => {
+    const t = team();
+    let r = 0;
+    TANKS.forEach(k => { if (t.includes(k.id)) r += .25 * (1 + (s.ar[k.id] || 0) * .6); });
+    return r;
+  };
+  setInterval(() => {
+    const r = armorRegen();
+    if (r && !s.god) thp = Math.min(100, thp + r * .2 * s.speed);
+  }, 200);
+  const armorCost = lv => 2000 * (lv + 1) * (lv + 1);
+
+  /* ---------- แพเนลใหม่ ---------- */
+  const bbtn = (b, t) => `<button data-b="${b}">${t}</button>`;
+  PANELS.stage = () => row('<b>🎯 เลือกด่าน</b>', 'กดบอสแล้วเลือกระดับได้')
+    + Object.entries(MODES).filter(([k]) => k !== 'raid').map(([k, m]) =>
+      row(`${m[1]} ${m[0]} • ${fmt(m[3])}💎`, bbtn('go:' + k, s.mode === k ? 'อยู่นี่' : 'เข้า'))).join('')
+    + row('<b>บอสเรด • เลือกความยาก</b>')
+    + RAID.map((r, i) => row(`${r.n}<br>เลือด(ง่าย) ${fmt(r.hp * 2)} • ${fmt(r.gem)}💎`,
+      [0, 1, 2].map(l => `<button data-b="rl:${i}:${l}" class="${s.boss === i && (s.rlvl || 0) === l ? 'on' : ''}">${['ง่าย', 'ยาก', 'นรก'][l]}</button>`).join(' '))).join('')
+    + row('<b>⏳ ด่านอินฟินิตี้วอตช์</b>')
+    + WATCH.map(w => row(`ชั้น ${fmt(w.f)}+ ${w.tag} ${w.n}<br>ดูดเลือดทีม ${w.dot}/วิ${w.heal ? ' • บอสฟื้น ' + (w.heal * 100).toFixed(1) + '%/วิ' : ''}`,
+      s.mode === 'inf' && s.floor >= w.f ? '✔ ถึงแล้ว' : bbtn('wj:' + w.f, s.vip ? 'ไป' : 'ล็อก'))).join('');
+
+  PANELS.tank = () => { TANKS.forEach(tankSprite); return row('<b>🛡️ แทงค์ & ชุดเกราะ</b>', 'โล่+เกราะ = ฟื้นเลือดทีม')
+    + row('รวมการฟื้นเลือดจากโล่', '+' + armorRegen().toFixed(2) + '%/วิ')
+    + TANKS.map(t => {
+      const own = s.own[t.id] || 0, ar = s.ar[t.id] || 0;
+      return row(`<img src="${ICONS[t.id]}" alt=""> <b>${t.n}</b><br>${t.r} • โล่ระดับ ${ar}/${P.armorMax}`,
+        own ? (ar < P.armorMax ? bbtn('ar:' + t.id, `อัปเกราะ ${fmt(armorCost(ar))}💎`) : 'เกราะเต็ม')
+          : bbtn('buy:' + t.id, `ซื้อ ${fmt(t.cost)}💎`));
+    }).join('')
+    + row('แทงค์ช่วยฟื้นเลือดทีม + ตั้งโล่ตอนใช้สกิล'); };
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-b]');
+    if (!b) return;
+    const [cmd, a, c] = b.dataset.b.split(':');
+    if (cmd === 'go') { s.mode = a; s.rlvl = 0; spawn(); say('เข้าด่าน ' + MODES[a][0]); }
+    if (cmd === 'rl') {
+      s.boss = +a; s.rlvl = +c; s.mode = 'raid'; spawn();
+      say(`${RAID[+a].n} ระดับ${['ง่าย', 'ยาก', 'นรก'][+c]} เลือด ${fmt(max)}`);
+    }
+    if (cmd === 'buy') {
+      const t = TANKS.find(x => x.id === +a);
+      if (s.gem < t.cost) return say('เพชรไม่พอ ต้องใช้ ' + fmt(t.cost));
+      s.gem -= t.cost; s.own[t.id] = (s.own[t.id] || 0) + 1;
+      say('ได้แทงค์ ' + t.n + '!');
+    }
+    if (cmd === 'ar') {
+      const t = TANKS.find(x => x.id === +a), lv = s.ar[t.id] || 0;
+      if (lv >= P.armorMax) return say('เกราะเต็มระดับแล้ว');
+      const cost = armorCost(lv);
+      if (s.gem < cost) return say('เพชรไม่พอ ต้องใช้ ' + fmt(cost));
+      s.gem -= cost; s.ar[t.id] = lv + 1; tankSprite(t);
+      say(`${t.n}: เกราะระดับ ${lv + 1}/${P.armorMax}`);
+    }
+    if (cmd === 'wj' && s.vip) { s.mode = 'inf'; s.floor = +a; spawn(); }
+    save(); draw();
+  });
+
+  /* ---------- แถบสถานะ + แท็บ ---------- */
+  const drawOld = draw;
+  draw = function () {
+    drawOld();
+    const t = $('tabs');
+    if (!t) return;
+    if (!t.querySelector('[data-t=stage]')) t.insertAdjacentHTML('beforeend',
+      '<button data-t="stage">🎯 ด่าน</button><button data-t="tank">🛡️ แทงค์</button>');
+    t.querySelectorAll('button').forEach(b => b.className = b.dataset.t === tab ? 'on' : '');
+  };
+
+  save(); draw();
+})();
+</script>
+
 </body>
 </html>
