@@ -1495,5 +1495,81 @@ draw = () => {
 const bar0 = raidBar; raidBar = () => bar0();
 raidBar(); draw();
 </script>
+<script>
+// ===== เทรด / บอสเงา / ส่งของ =====
+const TR=[['—',0,0,0,0],['คม I',49.99,.1,0,0],['อึด I',30,0,1,0],['คม II',12,.5,0,0],['อึด II',5,0,3,0],['สายฟ้าฟาด',3,.8,0,10],['SECRET ราชันเงา',.01,3,5,30]];
+s.tr=s.tr||{};s.tok=s.tok??10;s.pity=s.pity||0;s.claimed=s.claimed||[];
+const T=i=>TR[s.tr[i]||0],F={hero:'0',who:'',msg:'',kind:'gem',amt:'100',gh:'0',name:s.name||''};
+const p0=power;power=i=>p0(i)*(1+T(i)[2]);
+const w0=win;win=()=>{if(!(s.mode==='raid'&&s.boss===2&&!phase))s.tok+=10;w0();save();draw()};
+ACT.roll=n=>{const i=F.hero in s.own?F.hero:team()[0];n=Math.min(n,s.tok);if(!n)return say('ไม่มีเทรด ไปลงด่านก่อน');
+ let last=0;for(let k=0;k<n;k++){s.tok--;s.pity++;let r=6;if(s.pity<10000){let x=Math.random()*100;r=TR.findIndex((t,j)=>j&&(x-=t[1])<0);if(r<0)r=1}
+ if(r===6)s.pity=0;last=Math.max(last,r)}
+ if(last>(s.tr[i]||0))s.tr[i]=last;say(`ได้ดีสุด: ${TR[last][0]} | ${HEROES[i][0]} ใช้: ${T(i)[0]}`)};
+ACT.r1=()=>ACT.roll(1);ACT.r100=()=>ACT.roll(100);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const inp=(k,ph)=>`<input data-f="${k}" placeholder="${ph}" value="${esc(F[k])}">`;
+const gsel=(k,o)=>`<select data-f="${k}">${o.map(([v,t])=>`<option value="${v}" ${v==F[k]?'selected':''}>${t}</option>`).join('')}</select>`;
+document.addEventListener('input',e=>{const k=e.target.dataset.f;if(k)F[k]=e.target.value});
+PANELS.trait=()=>row('เลือกตัวละคร',gsel('hero',Object.keys(s.own).map(i=>[i,HEROES[i][0]+' ('+T(i)[0]+')'])))
+ +row(`เทรด ${s.tok} อัน | การันตี SECRET ${s.pity}/10000`,btn('r1','สุ่ม 1')+btn('r100','สุ่ม 100'))
+ +row('ได้เทรดด่านละ 10 อัน เก็บอันที่ดีที่สุดให้อัตโนมัติ')
+ +TR.slice(1).map(t=>row(`${t[0]}: ดาเมจ +${t[2]*100}%${t[3]?', ฟื้นเลือด '+t[3]+'/วิ':''}${t[4]?', สกิลฟันทุก 5 วิ':''}`,t[1]+'%')).join('');
+
+// ----- บอสอินฟินิตี้ -----
+const sp0=spawn;let army=0,acc=0,sk=0;
+spawn=()=>{sp0();army=acc=0};
+const stage=()=>s.mode!=='inf'||s.floor<1500?0:s.floor<2000?1:s.floor<5500?2:3;
+setInterval(()=>{const dt=.1*s.speed,t=team();
+ thp=Math.min(100,thp+t.reduce((a,i)=>a+T(i)[3],0)*dt);
+ if((sk+=dt)>=5){sk=0;hp-=dps()*t.reduce((a,i)=>a+T(i)[4],0)}
+ const st=stage();if(!st){army=0;return}
+ if(st===1){if((acc+=dt)>=2){acc%=2;army=Math.min(12,army+1)}}else army=0;
+ // ดาเมจนี้ไม่สนการหยุดเวลา
+ if(!s.god)thp-=dt*(st===1?army*.7:st===2?8:11)},100);
+function man(x,y,open){g.fillStyle='#05050a';g.fillRect(x-11,y,22,40);g.beginPath();g.arc(x,y-4,11,0,7);g.fill();
+ if(open){g.fillStyle='#ffd2a6';g.fillRect(x-6,y-10,12,12);g.fillStyle='#38bdf8';g.fillRect(x-5,y-6,3,2);g.fillRect(x+2,y-6,3,2);
+  g.strokeStyle='#7dd3fc';g.lineWidth=2;for(let k=0;k<7;k++){let a=k*.9,px=x+Math.cos(a)*16,py=y+14+Math.sin(a)*24;g.beginPath();g.moveTo(px,py);for(let j=0;j<3;j++)g.lineTo(px+=Math.random()*14-7,py+=Math.random()*14-7);g.stroke()}}
+ g.strokeStyle='#000';g.lineWidth=3;for(const d of[-1,1]){const w=open?Math.random()*16-8:0;g.beginPath();g.moveTo(x+d*10,y+24);g.lineTo(x+d*26,y-14+w);g.quadraticCurveTo(x+d*42,y-20+w,x+d*40,y-2+w);g.stroke()}}
+setInterval(()=>{const st=stage();if(!st)return;g.save();const W=cv.width;
+ g.fillStyle='#070b1f';g.fillRect(W/2-20,50,W/2+20,115);
+ const d=demon(0),knights=(x,y,w,h)=>{g.filter='brightness(.6) sepia(1) hue-rotate(170deg) saturate(8)';for(const k of[0,1])g.drawImage(d,k*d.width/2,0,d.width/2,d.height,x+k*(w+4),y,w,h);g.filter='none'};
+ if(st===1){man(W-55,75,false);knights(W-95,95,38,60);g.fillStyle='#1d4ed8';for(let n=0;n<army;n++){const x=W/2-15+(n%6)*13,y=135+(n/6|0)*15;g.fillRect(x,y,7,12);g.fillRect(x+1,y-5,5,5)}}
+ if(st>=2){man(W-55,85,true);g.strokeStyle='#fff';g.lineWidth=2;for(let n=0;n<5;n++){const x=10+Math.random()*(W-60),y=60+Math.random()*80;g.beginPath();g.moveTo(x,y);g.lineTo(x+40,y+Math.random()*40-20);g.stroke()}}
+ if(st===3){knights(W/2-15,55,18,28);[gunS,golemS,fuseS].forEach((c,n)=>g.drawImage(c,W/2-18+n*30,125,28,30))}
+ g.fillStyle='#fff';g.font='11px sans-serif';g.fillText(['','อัศวินเงาฟ้า + ชายคลุมหน้า','จอมดาบสายฟ้า','ศึกบอสทั้งหมด'][st],W/2-12,162);g.restore()},80);
+const ad0=PANELS.adm;PANELS.adm=()=>s.vip?ad0()+[1000,1500,2000,5500].map(n=>row('ข้ามไปอินฟินิตี้ '+n,btn('j'+n,'ไป'))).join('')+row('เทรด +10,000',btn('tk','รับ')):'';
+[1000,1500,2000,5500].forEach(n=>ACT['j'+n]=()=>{if(!s.vip)return;s.mode='inf';s.floor=n;spawn()});
+ACT.tk=()=>{if(s.vip)s.tok+=10000};
+
+// ----- ส่งของ / รับของ -----
+let db=null,gifts=[],players=[];
+const KIND=[['gem','เพชร'],['pgem','เพชรพรีเมียม'],['tok','เทรด'],['potion','น้ำยา'],['hero','ตัวละคร']];
+const label=x=>x.kind==='hero'?'ตัวละคร '+(HEROES[x.gh]?.[0]||'?'):(KIND.find(k=>k[0]===x.kind)?.[1]||'?')+' '+fmt(+x.amt||0);
+const off=()=>row('ระบบส่งของใช้ได้เมื่อเปิดจากลิงก์เกมและล็อกอินแล้ว');
+const nameRow=()=>row('ชื่อของคุณ: '+esc(s.name||'ยังไม่ตั้ง'),inp('name','ตั้งชื่อ')+btn('nm','บันทึก'));
+PANELS.give=()=>nameRow()+(!db?off():!s.vip?row('ส่งของได้เฉพาะแอดมิน (ใส่โค้ดก่อน)'):
+ row('ส่งถึง',inp('who','ชื่อผู้รับ'))+row('ของ',gsel('kind',KIND)+inp('amt','จำนวน'))+row('ถ้าส่งตัวละคร',gsel('gh',HEROES.map((h,i)=>[i,h[0]])))+row('ข้อความ',inp('msg','พิมพ์ถึงผู้รับ'))+row('',btn('send','ส่งของ'))+row('ผู้เล่น: '+players.map(esc).join(', ')));
+const mine=()=>gifts.filter(x=>x.to===s.name&&!s.claimed.includes(x.id));
+PANELS.inbox=()=>nameRow()+(!db?off():mine().map(x=>row(`จาก ${esc(x.from)}: ${esc(label(x))}<br>${esc(x.msg||'')}`,`<button data-g="${esc(x.id)}">รับ</button>`)).join('')||row('ยังไม่มีของส่งมา'));
+ACT.nm=async()=>{const n=clean(F.name);if(!n)return;s.name=n;save();draw();
+ if(db)try{await db.doc('players/'+pid()).set({name:n})}catch(e){say('บันทึกชื่อขึ้นเซิร์ฟเวอร์ไม่ได้')}};
+const pid=()=>s.pid||(s.pid='p'+Math.random().toString(36).slice(2,10));
+ACT.send=async()=>{const to=F.who.trim(),amt=Math.floor(+F.amt);if(!s.vip||!db)return;if(!s.name||!to||!(amt>0))return say('ใส่ชื่อตัวเอง ชื่อผู้รับ และจำนวน');
+ if(!players.includes(to))return say('ไม่พบผู้เล่นชื่อนี้');
+ try{await db.doc('gifts/g'+Date.now()+pid()).set({to,from:s.name,msg:F.msg.slice(0,200),kind:F.kind,amt,gh:+F.gh});say('ส่งของให้ '+to+' แล้ว')}catch(e){say('ส่งไม่สำเร็จ ตรวจสิทธิ์การแชร์เกม')}};
+document.addEventListener('click',e=>{const id=e.target.closest('[data-g]')?.dataset.g;if(!id)return;const x=mine().find(x=>x.id===id);if(!x)return;
+ if(x.kind==='hero'){if(!HEROES[x.gh])return;s.own[x.gh]=(s.own[x.gh]||0)+1}else if(KIND.some(k=>k[0]===x.kind))s[x.kind]+=Math.max(0,+x.amt||0);
+ s.claimed.push(id);say('รับ '+label(x)+' จาก '+x.from);save();draw()});
+(async()=>{db=await window.claude?.use('db');if(!db)return;
+ db.collection('gifts').onSnapshot(q=>{gifts=q.docs.map(d=>({...d.data(),id:d.id}));draw()},()=>say('โหลดกล่องของไม่ได้'));
+ db.collection('players').onSnapshot(q=>{players=q.docs.map(d=>d.data().name);draw()},()=>{});draw()})();
+const dr=draw;draw=()=>{dr();const add=(id,k,t)=>{if(!$(id).querySelector(`[data-t=${k}]`))$(id).insertAdjacentHTML('beforeend',`<button data-t="${k}">${t}</button>`)};
+ add('tabs','trait','สุ่มเทรด');add('gbar','give','🎁 Give');add('gbar','inbox','📥 รับของ'+'');
+ $('gbar').lastChild.textContent='📥 รับของ'+(mine().length?` (${mine().length})`:'');
+ $('tabs').querySelectorAll('button').forEach(b=>b.className=b.dataset.t===tab?'on':'')};
+document.body.insertAdjacentHTML('afterbegin','<div id="gbar" style="display:flex;gap:8px;justify-content:center;padding:6px"></div>');
+draw();
+</script>
 </body>
 </html>
