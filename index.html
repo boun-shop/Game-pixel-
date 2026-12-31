@@ -565,6 +565,7 @@ function tone(f, len, type='square', vol=.05, delay=0) {
 // ทำนองแต่งใหม่: ตื้อ ตื้อ ดื้อ ตื้อ ดื้อ ดื้อ
 const TUNE = [330,330,247,330,247,247,330,330,392,294,392,294, 262,262,196,262,196,196,294,294,370,247,294,247];
 setInterval(() => {
+  if (s.song === 2) return; // เพลงที่ 2 เล่นแยก
   const i = beat++ % TUNE.length;
   tone(TUNE[i], .16, 'square', .035);
   if (i % 3 === 0) tone(TUNE[i]/4, .3, 'triangle', .12);
@@ -1208,6 +1209,153 @@ wire = c => {
     netDraw();
   });
 };
+save(); draw();
+
+// ========== เสียงสกิลเฉพาะตัว (ชุดใหม่) ==========
+// โน้ตเดี่ยว: ความถี่, ความยาว, คลื่น, {to: ไถเสียงไปที่, at: หน่วงเวลา, vol, atk: ค่อย ๆ ดัง}
+function snd(f, len, type='sine', {to, at=0, vol=.08, atk=.01} = {}) {
+  if (!ac || muted || document.hidden) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+  v.gain.setValueAtTime(.001, t);
+  v.gain.exponentialRampToValueAtTime(vol, t + atk);
+  v.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + len);
+}
+// เสียงซ่า: ความยาว, ชนิดฟิลเตอร์, ความถี่เริ่ม, ความถี่จบ
+function hiss(len, kind, from, to=from, at=0, vol=.15) {
+  if (!ac || muted || document.hidden) return;
+  const b = ac.createBuffer(1, ac.sampleRate*len, ac.sampleRate), d = b.getChannelData(0);
+  for (let k = 0; k < d.length; k++) d[k] = Math.random()*2 - 1;
+  const src = ac.createBufferSource(), fl = ac.createBiquadFilter(), v = ac.createGain(), t = ac.currentTime + at;
+  src.buffer = b; fl.type = kind;
+  fl.frequency.setValueAtTime(from, t); fl.frequency.exponentialRampToValueAtTime(to, t + len);
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
+  src.connect(fl); fl.connect(v); v.connect(ac.destination); src.start(t);
+}
+const seq = (list, gap, len, type, o={}) => list.forEach((f,k) => snd(f, len, type, {...o, at:k*gap}));
+[
+  () => [0,.08,.16].forEach(at => hiss(.06, 'highpass', 3000, 6000, at)),          // นินจา: ฟันลม 3 ที
+  () => { snd(1900,.25,'square',{vol:.05}); snd(2850,.35,'sine'); hiss(.05,'highpass',5000); }, // นักดาบ: เหล็กกระทบ
+  () => { hiss(.6,'lowpass',200,4000,0,.25); snd(120,.6,'sawtooth',{to:480,vol:.05}); },        // จอมเวทเพลิง: ไฟลุก
+  () => { snd(600,.18,'triangle',{to:1100,vol:.14}); snd(1100,.3,'triangle',{to:650,at:.18,vol:.14}); }, // หูแมว: เมี้ยว
+  () => { seq([2000,300,1700,250,1400], .035,.04,'square',{vol:.06}); hiss(.3,'bandpass',4000,500,.15,.3); }, // ซามูไร: สายฟ้าฟาด
+  () => seq([1568,2093,2637,3136,2637], .09,.5,'sine',{vol:.05}),                   // เจ้าหญิง: ผลึกน้ำแข็ง
+  () => [110,111.5,165].forEach(f => snd(f,1.2,'sawtooth',{to:f*.7,atk:.4,vol:.04})), // ราชาวิญญาณ: หลอน
+  () => { snd(220,.7,'sawtooth',{to:60,vol:.1}); hiss(.7,'lowpass',900,150,0,.3); }, // สิงห์: คำราม
+  () => { seq([392,523,659,784], .1,.25,'square',{vol:.05}); snd(98,.8,'sine',{at:.4,vol:.2}); }, // เทพนักรบ: แตรศึก
+  () => [0,.09,.15].forEach((at,k) => snd(180-k*30,.08,'triangle',{to:60,at,vol:.2})), // กรวด: หินกระดอน
+  () => seq([300,900,400,1200,500,1500], .045,.07,'sine',{to:200,vol:.09}),          // วุ้น: ดึ๋ง ๆ
+  () => { snd(90,.4,'square',{to:35,vol:.12}); hiss(.25,'lowpass',500,100,0,.4); },  // ด้วง: กระแทก
+  () => seq([587,698,880,784,1175], .14,.3,'triangle',{atk:.06,vol:.12}),            // จิ้งจอก: ขลุ่ย
+  () => { snd(200,.9,'sawtooth',{to:2400,vol:.05}); hiss(.5,'bandpass',800,8000,.5,.2); snd(70,.7,'sine',{at:.8,vol:.25}); }, // มังกร: ลำแสง
+  () => { seq([523,659,784,1047,1319], .12,1.6,'sine',{vol:.06}); [262,330,392].forEach(f => snd(f,2.4,'triangle',{atk:.8,vol:.05})); } // เทพี: ระฆังสวรรค์
+].forEach((f,i) => VOICE[i] = f);
+
+// ========== เพลงที่ 2: ม่วนนุ่มนวล (แต่งใหม่) ==========
+s.song = s.song === 2 ? 2 : 1;
+// คอร์ด C - Am - F - G, ห้องละ 8 จังหวะ (0 = หยุด)
+const CHORD = [[262,330,392],[220,262,330],[175,220,262],[196,247,294]];
+const LEAD = [659,0,784,880,784,0,659,523, 440,0,523,659,587,523,440,0, 523,0,440,523,698,0,659,523, 587,0,659,587,494,0,392,0];
+let step = 0;
+setInterval(() => {
+  if (s.song !== 2) return;
+  const i = step++ % LEAD.length, chord = CHORD[i/8 | 0];
+  if (i % 8 === 0) chord.forEach(f => snd(f, 2.4, 'sine', {atk:.5, vol:.025}));
+  if (i % 4 === 0) snd(chord[0]/2, .9, 'triangle', {atk:.05, vol:.07});
+  if (i % 2) snd(chord[(i >> 1) % 3]*2, .25, 'sine', {vol:.012});
+  if (LEAD[i]) snd(LEAD[i], .55, 'triangle', {atk:.04, vol:.05});
+}, 300);
+
+const songBtn = document.createElement('button');
+const songLabel = () => songBtn.textContent = s.song === 2 ? '🎵 เพลง 2: ละมุน' : '🎵 เพลง 1: ดั้งเดิม';
+songBtn.onclick = () => { s.song = s.song === 2 ? 1 : 2; beat = step = 0; songLabel(); save(); };
+songLabel(); mute.after(songBtn);
+
+// ========== อีเวนต์คริสต์มาส: โซ่ฟ้าอินฟินิตี้ (Secret 0.1%) ==========
+SP.xchain = {n:'โซ่ฟ้าอินฟินิตี้', v:500, p:.001}; RANK.xchain = 'Secret'; INFO.xchain = 'ล็อกสกิลบอสตั้งแต่เริ่มสู้';
+PX.xchain = sprite(['............','.aaa....aaa.','a...a..a...a','a....aa....a','a....aa....a','a...a..a...a','.aaa....aaa.','............'], {a:'#38bdf8'});
+RARE.push('xchain'); before = snap();
+const chained = () => !!has('xchain');
+
+const winChain = win;
+win = () => {
+  const xmas = s.mode === 'xmas';
+  winChain();
+  if (!xmas || (has('xchain')?.c || 0) >= 10 || !(s.vip || Math.random() < SP.xchain.p)) return;
+  give('xchain'); say('บอสคริสต์มาสดรอปโซ่ฟ้าอินฟินิตี้ (Secret)!'); save(); draw(); checkDrop();
+};
+
+// ล็อกสกิลบอส: รีเซ็ตเกจร่ายตลอดเวลา
+setInterval(() => { if (chained()) { cast = 0; castText = '🔒 โซ่ฟ้าล็อกสกิลบอส'; } }, 50);
+
+// ย้อมบอสเป็นสีฟ้า
+const blueCache = new Map();
+function blue(img) {
+  if (!blueCache.has(img)) {
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = '#1e90ffb0'; x.fillRect(0, 0, c.width, c.height);
+    blueCache.set(img, c);
+  }
+  return blueCache.get(img);
+}
+// โซ่พันกันเป็นรูป ∞
+function drawChain(c) {
+  c.save(); c.lineWidth = 3; c.shadowColor = '#38bdf8'; c.shadowBlur = 8;
+  const at = a => { const d = 1 + Math.sin(a)**2; return [250 + 68*Math.cos(a)/d, 100 + 90*Math.sin(a)*Math.cos(a)/d]; };
+  for (let k = 0; k < 40; k++) {
+    const a = k/40*Math.PI*2 + tick*.01, [x,y] = at(a), [x2,y2] = at(a + .05);
+    c.strokeStyle = k%2 ? '#e0f2fe' : '#0ea5e9';
+    c.beginPath(); c.ellipse(x, y, 7, k%2 ? 2 : 4.5, Math.atan2(y2-y, x2-x), 0, Math.PI*2); c.stroke();
+  }
+  c.restore();
+}
+const paintChain = paint;
+paint = (c, map, x, y, size, pal) => {
+  if (map !== BOSS || !chained() || s.chainFx === false) return paintChain(c, map, x, y, size, pal);
+  const real = c.drawImage;
+  c.drawImage = (img, ...a) => real.call(c, blue(img), ...a);
+  paintChain(c, map, x, y, size, pal);
+  c.drawImage = real;
+  drawChain(c);
+};
+
+const gearChain = PANELS.gear;
+PANELS.gear = () => (chained() ? row(`${pic('xchain')} เอฟเฟกต์โซ่ฟ้า`,
+  `<button data-x="chainfx" class="${s.chainFx === false ? '' : 'on'}">${s.chainFx === false ? 'ปิดอยู่' : 'เปิดอยู่'}</button>`) : '') + gearChain();
+document.addEventListener('click', e => {
+  if (e.target.closest('button')?.dataset.x !== 'chainfx') return;
+  s.chainFx = s.chainFx === false; save(); draw();
+});
+const dropsChain = dropList;
+dropList = () => dropsChain() + (s.mode === 'xmas' ? row(`${pic('xchain')} โซ่ฟ้าอินฟินิตี้ (Secret)`, s.vip ? '100%' : '0.1%') : '');
+
+// ========== แอดมินขั้นโกง ==========
+if (!s.vip) { s.god = false; if (s.speed === 100) s.speed = 1; }
+Object.assign(ACT, {
+  turbo: () => { s.speed = s.speed === 100 ? 1 : 100; say(s.speed === 100 ? '⏩ ข้ามเวลา x100' : 'กลับเป็น x1'); },
+  god: () => { s.god = !s.god; say('ฆ่าบอสอัตโนมัติ: ' + (s.god ? 'เปิด' : 'ปิด')); },
+  rich: () => { s.gem += 1e12; s.pgem += 1e9; s.fp += 1e9; s.potion += 999; say('เสกทรัพยากรมหาศาลแล้ว'); },
+  heroes: () => { HEROES.forEach((h,i) => { s.own[i] = 10; s.fl[i] = 60; }); say('ฮีโร่ครบ x10 Lv.60'); },
+  gears: () => { Object.keys(SP).forEach(k => { if (!has(k)) give(k); const x = has(k); x.c = 10; x.lv = 20; }); say('เกียร์ครบ x10 Lv.20'); }
+});
+const codeCheat = PANELS.code;
+PANELS.code = () => codeCheat() + (s.vip ? [['turbo', s.speed === 100 ? 'หยุดข้ามเวลา' : 'ข้ามเวลา x100'],
+  ['god', s.god ? 'ปิดฆ่าอัตโนมัติ' : 'ฆ่าบอสอัตโนมัติ'], ['rich','ทรัพยากรล้นคลัง'], ['heroes','ฮีโร่เต็มขั้น'], ['gears','เกียร์ครบเต็มขั้น']]
+  .map(([a,t]) => row('แอดมินโกง', btn(a,t))).join('') : '');
+
+setInterval(() => {
+  if (s.god) hp = 0;
+  if (s.speed !== 100) return;
+  let t = 20; // เวลาในเกมต่อรอบ (วิ) ชนะได้หลายตัว สูงสุด 8
+  for (let k = 0; k < 8 && t > 0; k++) {
+    const d = dps(), need = hp / d;
+    if (need > t) { hp -= d*t; break; }
+    t -= need; win();
+  }
+}, 200);
 save(); draw();
 </script>
 </body>
