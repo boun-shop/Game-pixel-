@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anime AFK Boss</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Mitr:wght@400;600&display=swap');
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;padding:8px;background:#0c1a44;color:#eef4ff;font-family:Mitr,sans-serif;font-size:14px}
+header{display:flex;justify-content:space-between;background:#16265c;border:2px solid #e9a93b;padding:6px 10px}
+#modes,#speeds,#tabs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+button{font:inherit;background:#8d86e8;color:#fff;border:0;border-bottom:4px solid #0006;border-radius:4px;padding:6px 10px;cursor:pointer}
+button.on{background:#4fc35a}
+#arena{text-align:center;background:linear-gradient(#0a1233,#1d4f9c 70%,#8fd3f4);border:3px solid #e9a93b;padding:6px}
+#boss{font-size:90px;transition:transform .1s}
+#boss.hit{transform:scale(.9) rotate(4deg)}
+.hp{height:14px;background:#300;border:2px solid #000}
+#hpbar{display:block;height:100%;background:#ff4d5e}
+#arena p{margin:4px}
+#team,.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;min-height:70px}
+.card{background:#16265c;border:2px solid;padding:4px;font-size:11px;text-align:center}
+.card big{display:block;font-size:28px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#16265c;padding:8px;margin-bottom:4px}
+#msg{color:#ffd66b;min-height:21px}
+input{font:inherit;padding:6px;width:65%}
+</style>
+</head>
+<body>
+<header><span id="vip">ผู้เล่น</span><span>💎 <b id="gem"></b></span><span>🔷 <b id="pgem"></b></span></header>
+<div id="modes"></div>
+<main id="arena">
+  <p id="stage"></p>
+  <div id="boss">👹</div>
+  <div class="hp"><i id="hpbar"></i></div>
+  <p id="hptext"></p>
+  <div id="team"></div>
+</main>
+<div id="speeds"></div>
+<p id="msg">ทีมของคุณตีบอสเองอัตโนมัติ เก็บเพชรแล้วไปสุ่มตัวละคร</p>
+<nav id="tabs"></nav>
+<section id="panel"></section>
+<script>
+const $ = id => document.getElementById(id);
+const RAR = {R:['#9fb0c8',80], SR:['#4fa8ff',16], SSR:['#c470ff',3.5], UR:['#ffb020',.45], SECRET:['#ff3d6e',.05], 'E-ternal':['#ffffff',.0001]};
+const HEROES = [
+ ['นินจาฝึกหัด','🥷','R',10],['นักดาบหมู่บ้าน','🗡️','R',14],
+ ['จอมเวทเพลิง','🧙','SR',40],['สาวหูแมว','🐱','SR',48],
+ ['ซามูไรสายฟ้า','⚡','SSR',160],['เจ้าหญิงน้ำแข็ง','❄️','SSR',180],
+ ['ราชาวิญญาณ','👑','UR',700],['สิงห์เพลิงแดง','🦁','UR',750],
+ ['เทพนักรบไร้พ่าย','🐉','SECRET',5000],
+ ['กรวดจิ๋ว','','R',20],['วุ้นสายฟ้า','','SR',70],['ด้วงเกราะส้ม','','SSR',260],
+ ['จิ้งจอกจันทรา','','UR',1100],['มังกรผลึกชมพู','','SECRET',12000],['เทพีรุ่งอรุณ','','E-ternal',200000]];
+const EVENT_END = new Date('2027-01-10T23:59:59+07:00');
+const MODES = {
+ easy:['ง่าย','👺',200,15], hard:['ยาก','👹',3000,80], insane:['โคตรยาก','🐲',60000,900],
+ raid:['เรด','🦑',8000,300], inf:['อินฟินิตี้','👾',300,20], xmas:['คริสต์มาส','🎅',15000,500]};
+const ARTS = ['สายจูงธารน้ำแข็ง','กระดิ่งหิมะ','แหวนมังกร','หน้ากากจิ้งจอก','ดาวคริสต์มาส'];
+
+let s = {gem:300, pgem:0, own:{0:1}, gear:0, arts:{}, floor:1, raid:0, potion:0, vip:false, speed:1, mode:'easy'};
+try { Object.assign(s, JSON.parse(localStorage.getItem('animeAfk'))); } catch(e) {}
+let hp, max, timer, tab = 'summon', lastPanel;
+
+const fmt = n => Math.floor(n).toLocaleString();
+const say = t => $('msg').textContent = t;
+let team = () => Object.keys(s.own).sort((a,b) => power(b) - power(a)).slice(0,4);
+let power = i => HEROES[i][3] * (1 + (s.own[i]-1)*.25);
+let dps = () => team().reduce((t,i) => t + power(i), 0)
+  * (1 + s.gear*.2) * (1 + Object.values(s.arts).reduce((a,b) => a+b, 0)*.15);
+
+function spawn() {
+  const m = MODES[s.mode];
+  max = m[2];
+  if (s.mode === 'inf') max *= 1.18 ** (s.floor-1);
+  if (s.mode === 'raid') max *= 1.25 ** s.raid;
+  hp = max; timer = 30;
+}
+function win() {
+  let g = MODES[s.mode][3];
+  if (s.mode === 'inf') g *= 1 + s.floor++*.1;
+  if (s.vip) g *= 2;
+  s.gem += Math.floor(g);
+  if (s.mode === 'raid') { s.raid++; s.pgem += 5; }
+  const chance = {easy:.005, hard:.02, insane:.08, raid:.15, inf:.02, xmas:.12}[s.mode];
+  let text = 'ชนะ! ได้ ' + fmt(g) + ' เพชร';
+  if (Math.random() < chance) {
+    const a = ARTS[Math.random()*ARTS.length | 0];
+    s.arts[a] = (s.arts[a] || 0) + 1;
+    text += ' และอาร์ติแฟกต์ ' + a;
+  }
+  say(text); spawn(); save(); draw();
+}
+function summon(n, premium) {
+  const cost = premium ? 10*n : 100*n, cur = premium ? 'pgem' : 'gem';
+  if (s[cur] < cost) return say('เพชรไม่พอ');
+  s[cur] -= cost;
+  const got = [];
+  for (let k = 0; k < n; k++) {
+    let r;
+    if (s.potion > 0) { r = 'SECRET'; s.potion--; }
+    else {
+      // สุ่มพรีเมียมจะไม่ออกระดับ R
+      let x = Math.random() * (premium ? 20 : 100);
+      r = ['SECRET','UR','SSR','SR','R'].find(key => (x -= RAR[key][1]) < 0) || 'SR';
+    }
+    const pool = HEROES.map((h,i) => i).filter(i => i < 9 && HEROES[i][2] === r);
+    const i = pool[Math.random()*pool.length | 0];
+    s.own[i] = (s.own[i] || 0) + 1;
+    got.push(HEROES[i][0] + '(' + r + ')');
+  }
+  say('ได้: ' + got.join(' ')); save(); draw();
+}
+function eventSummon(n) {
+  if (Date.now() > EVENT_END) return say('อีเวนต์จบแล้ว');
+  if (s.gem < 100*n) return say('เพชรไม่พอ');
+  s.gem -= 100*n;
+  const got = [];
+  for (let k = 0; k < n; k++) {
+    let i = 9, x = Math.random()*100;
+    if (s.potion > 0) { i = 14; s.potion--; }
+    else if (x < .0001) i = 14;
+    else if (x < .0101) i = 13;
+    else if (x < .46) i = 12;
+    else if (x < 3.96) i = 11;
+    else if (x < 19.96) i = 10;
+    s.own[i] = (s.own[i] || 0) + 1;
+    got.push(HEROES[i][0]);
+  }
+  say('ได้: ' + got.join(', ')); save(); draw();
+}
+const ACT = {
+  e1: () => eventSummon(1), e10: () => eventSummon(10),
+  s1: () => summon(1), s10: () => summon(10), p1: () => summon(1,true),
+  gear: () => {
+    const c = 200 * (s.gear+1);
+    if (s.gem < c) return say('เพชรไม่พอ');
+    s.gem -= c; s.gear++; say('อัปเกรดเกียร์เป็น Lv.' + s.gear);
+  },
+  topup: () => { s.pgem += 100; say('เติมจำลอง +100 (ไม่เสียเงินจริง)'); },
+  code: () => {
+    if ($('code').value.trim().toLowerCase() !== 'phaiboun') return say('โค้ดไม่ถูกต้อง');
+    s.vip = true; say('ปลดล็อก VIP และสิทธิ์แอดมินแล้ว');
+  },
+  potion: () => { s.potion += 10; say('ได้น้ำยา 10 ขวด สุ่มครั้งต่อไปออก SECRET 100%'); },
+  money: () => { s.gem += 1e6; s.pgem += 1000; },
+  all: () => HEROES.forEach((h,i) => s.own[i] = s.own[i] || 1),
+  max: () => { s.gear += 50; ARTS.forEach(a => s.arts[a] = (s.arts[a] || 0) + 5); },
+  kill: () => hp = 0,
+  reset: () => { try { localStorage.removeItem('animeAfk'); } catch(e) {} s.gone = true; location.reload(); }
+};
+const btn = (a, label) => `<button data-a="${a}">${label}</button>`;
+const row = (t, b='') => `<div class="row"><span>${t}</span>${b}</div>`;
+const card = i => { const [n,e,r] = HEROES[i];
+  return `<div class="card" style="border-color:${RAR[r][0]}"><img src="${ICONS[i]}" alt=""><br>${n}<br>${r} x${s.own[i]}</div>`; };
+
+const PANELS = {
+  ev: () => row('สุ่มเอเลี่ยน 1 ครั้ง (100💎)', btn('e1','สุ่ม')) + row('สุ่ม 10 ครั้ง (1,000💎)', btn('e10','สุ่ม x10'))
+    + [[14,'0.0001% (1 ในล้าน)'],[13,'0.01%'],[12,'0.45%'],[11,'3.5%'],[10,'16%'],[9,'ที่เหลือ']]
+      .map(([i,t]) => row(`<img src="${ICONS[i]}" alt=""> ${HEROES[i][0]} (${HEROES[i][2]})`, t)).join(''),
+  summon: () => row('สุ่ม 1 ครั้ง (100💎)', btn('s1','สุ่ม')) + row('สุ่ม 10 ครั้ง (1,000💎)', btn('s10','สุ่ม x10'))
+    + row('สุ่มพรีเมียม (10🔷) ได้ SR ขึ้นไป', btn('p1','สุ่ม')) + row('โอกาส: R 80% SR 16% SSR 3.5% UR 0.45% SECRET 0.05%') + row('น้ำยาแอดมินคงเหลือ ' + s.potion),
+  hero: () => '<div class="grid">' + Object.keys(s.own).map(card).join('') + '</div>',
+  gear: () => row(`ดาบคู่ใจ Lv.${s.gear} (ดาเมจ +${s.gear*20}%)`, btn('gear', 'อัป ' + fmt(200*(s.gear+1)) + '💎')),
+  art: () => ARTS.map(a => row(`${a} x${s.arts[a] || 0}`, `+${(s.arts[a] || 0)*15}%`)).join(''),
+  shop: () => row('เพชรพรีเมียม 100 เม็ด (จำลอง)', btn('topup','เติม')),
+  code: () => row('<input id="code" placeholder="ใส่โค้ด">', btn('code','ยืนยัน'))
+    + (s.vip ? [['potion','น้ำยา 100%'],['money','เสกเพชร'],['all','ตัวละครครบ'],['max','เกียร์+อาร์ติแฟกต์'],['kill','ฆ่าบอสทันที']]
+      .map(([a,t]) => row('แอดมิน', btn(a,t))).join('') : '') + row('ลบเซฟเริ่มใหม่', btn('reset','ลบ'))
+};
+function draw() {
+  const bar = (id, items, on, type) => {
+    const h = items.map(([k,t]) => `<button data-${type}="${k}" class="${k == on ? 'on' : ''}">${t}</button>`).join('');
+    if ($(id).dataset.h !== h) { $(id).innerHTML = h; $(id).dataset.h = h; }
+  };
+  bar('modes', Object.entries(MODES).map(([k,m]) => [k,m[0]]), s.mode, 'm');
+  bar('speeds', [1,2,3,4,5].map(n => [n,'x'+n]), s.speed, 'v');
+  bar('tabs', [['ev','☄️ อีเวนต์'],['summon','สุ่ม'],['hero','ตัวละคร'],['gear','เกียร์'],['art','อาร์ติแฟกต์'],['shop','ร้านเพชร'],['code','โค้ด']], tab, 't');
+  $('team').innerHTML = team().map(card).join('');
+  const html = PANELS[tab]();
+  if (html !== lastPanel) $('panel').innerHTML = lastPanel = html;
+  $('vip').textContent = s.vip ? '👑 VIP แอดมิน' : 'ผู้เล่น';
+}
+function save() { if (!s.gone) try { localStorage.setItem('animeAfk', JSON.stringify(s)); } catch(e) {} }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.m) { s.mode = d.m; spawn(); }
+  if (d.v) s.speed = +d.v;
+  if (d.t) tab = d.t;
+  if (d.a) ACT[d.a]();
+  save(); draw();
+});
+setInterval(() => {
+  const dt = .2 * s.speed;
+  hp -= dps() * dt; timer -= dt;
+  if (hp <= 0) win();
+  else if (s.mode === 'raid' && timer <= 0) { say('หมดเวลา! อัปทีมแล้วลองใหม่'); spawn(); }
+  $('gem').textContent = fmt(s.gem); $('pgem').textContent = fmt(s.pgem);
+  $('hpbar').style.width = Math.max(0, hp/max*100) + '%';
+  $('hptext').textContent = `HP ${fmt(Math.max(0,hp))} | ดาเมจ ${fmt(dps())}/วิ`;
+  $('stage').textContent = MODES[s.mode][0]
+    + (s.mode === 'inf' ? ' ชั้น ' + s.floor : '') + (s.mode === 'raid' ? ` เหลือ ${Math.ceil(timer)} วิ` : '');
+}, 200);
+
+// ---------- กราฟิกพิกเซล 2D ----------
+// ตัวอักษร 1 ตัว = 1 พิกเซล: k=ขอบ h=ผม s=ผิว c=ชุด w=ขาว
+const HERO = ['....hhhh....','..hhhhhhhh..','.hhhhhhhhhh.','.hhsssssshh.','.hsskssksh..','..ssssssss..','...ssssss...','..cccwwccc..','.scccwwcccs.','.s.cccccc.s.','...cccccc...','...cc..cc...','...cc..cc...','..kkk..kkk..'];
+const BOSS = ['.w............w.','.ww..........ww.','..ww.cccccc.ww..','...wcccccccccw..','..cccccccccccc..','..cckkcccckkcc..','..ccwkccccwkcc..','..cccccccccccc..','...ckwkwkwkwc...','.cccckkkkkkcccc.','cccccwwwwwwccccc','cc.ccwwwwwwcc.cc','ss.cccwwwwccc.ss','...cccccccccc...','...ccc....ccc...','..kkkk....kkkk..'];
+const LOOK = [['#333','#456'],['#6b3f1d','#3a7d44'],['#ff6a00','#8b1e3f'],['#ff8fc7','#7a4fd0'],['#ffe14d','#2455c3'],['#bfefff','#3fa9d8'],['#222','#c9a227'],['#e8381a','#f08a24'],['#f4f4ff','#14b8a6']];
+const BCOL = {easy:'#5aa845', hard:'#c0392b', insane:'#6b21a8', raid:'#0f766e', inf:'#475569', xmas:'#8b5a2b'};
+function paint(g, map, x, y, size, pal) {
+  map.forEach((line, r) => [...line].forEach((ch, c) => {
+    if (ch === '.') return;
+    g.fillStyle = pal[ch]; g.fillRect(x + c*size, y + r*size, size, size);
+  }));
+}
+const heroPal = i => ({h:LOOK[i][0], c:LOOK[i][1], s:'#ffd2a6', k:'#111', w:'#fff'});
+// เอเลี่ยนอีเวนต์ (ออกแบบใหม่) แต่ละตัวมีรูปร่างของตัวเอง
+const ALIEN = [
+ [['................','................','................','................','......aaaa......','....aaaaaaaa....','...aaaaaaaaaa...','..aawkaaaawkaa..','..aakkaaaakkaa..','.aaaaaaaaaaaaaa.','.aaaaakkkkaaaaa.','.abaaaaaaaaaaba.','..bbaaaaaaaabb..','...bbbbbbbbbb...','..bbb......bbb..','................'], {a:'#b59a7a',b:'#80654d'}],
+ [['.....aaaaaa.....','...aaaaaaaaaa...','..aawwaaaaaaaa..','.aawaaaaaaaaaaa.','.aaaakkaaakkaaa.','.aaaakkaaakkaaa.','.aaaaaaaaaaaaaa.','..bbbbbbbbbbbb..','..b..b.bb.b..b..','..b..b.b..b..b..','.b...b..b.b...b.','.y..b...b..b..y.','....b..b....b...','...y...y....y...','................','................'], {a:'#5ee7ff',b:'#3b82f6',y:'#fff45c'}],
+ [['...b........b...','....b......b....','.....aaaaaa.....','....akwaakwa....','....aaaaaaaa....','..bbbaaaaaabbb..','.baaabbbbbbaaab.','.baawaaaaaawaab.','..baaabbbbaaab..','.k.baaaaaaaab.k.','..kbaabbbbaabk..','...baaaaaaaab...','..k.bbbbbbbb.k..','.k..kk....kk..k.','...kk......kk...','................'], {a:'#ff8a1f',b:'#9a3412'}],
+ [['..a.........a...','..aa.......aa...','..aba.....aba...','..aaaaaaaaaaa...','..aaaaaaaaaaa...','..aaykaaaykaa...','..wwaaaaaaawwa..','...wwwwkwwww....','....wwwwwww...bb','.....bbbbb...bbb','....abbbbba..bbw','...a.bbybb.a.bw.','...a.bbbbb.abb..','.....aa.aa.bb...','....www.www.....','................'], {a:'#c7d2fe',b:'#6366f1',y:'#facc15'}],
+ [['.......w........','..w...waw...w...','..aw.aaaaa.wa...','..aaaaaaaaaaa...','b..aaykaaykaa..b','bb.aaaaaaaaaa.bb','bbb.aawwwwaa.bbb','bbbb.aaaaaa.bbbb','bbbbbawwwwabbbbb','bb.bbawwwwabb.bb','b...aawwwwaa...b','....aaaaaaaa..a.','....aa....aa.aa.','...aaa....aaaa..','..www....www....','................'], {a:'#f472b6',b:'#86198f',y:'#fde047'}],
+ [['.....yyyyyy.....','....y......y....','......aaaa......','w....aaaaaa....w','ww...askksa...ww','www..assssa..www','wwww.aassaa.wwww','wwwwwyybbyywwwww','.wwwsbbyybbswww.','..wws.byyb.sww..','...w..bbbb..w...','.....bbyybb.....','....bbbyybbb....','...bbbbyybbbb...','..yyyyyyyyyyyy..','................'], {a:'#ffe27a',b:'#fff7e0',y:'#f5a300',s:'#ffd2a6',w:'#bae6fd'}]
+];
+function sprite(map, pal) {
+  const w = map[0].length + 2, c = document.createElement('canvas');
+  c.width = w*3; c.height = (map.length+2)*3;
+  const x = c.getContext('2d');
+  const at = (r,q) => (map[r] && map[r][q]) || '.';
+  for (let r = -1; r <= map.length; r++) for (let q = -1; q < w-1; q++) {
+    const ch = at(r,q);
+    if (ch === '.') { // ขอบ
+      if ([at(r-1,q), at(r+1,q), at(r,q-1), at(r,q+1)].every(n => n === '.')) continue;
+      x.fillStyle = '#0b0b18';
+    } else x.fillStyle = pal[ch] || {k:'#0b0b18', w:'#fff'}[ch];
+    x.fillRect((q+1)*3, (r+1)*3, 3, 3);
+    if (ch !== '.' && at(r,q+1) === '.') { x.fillStyle = '#0004'; x.fillRect((q+1)*3, (r+1)*3, 3, 3); }
+  }
+  return c;
+}
+const SPR = LOOK.map((_, i) => sprite(HERO, heroPal(i))).concat(ALIEN.map(([m,p]) => sprite(m,p)));
+const ICONS = SPR.map(c => c.toDataURL());
+
+// ป้ายนับถอยหลังอีเวนต์
+const bn = document.createElement('canvas');
+bn.width = 320; bn.height = 96;
+bn.style.cssText = 'width:100%;image-rendering:pixelated;margin-top:6px;border:3px solid #f472b6';
+$('modes').before(bn);
+bn.onclick = () => { tab = 'ev'; draw(); };
+function countdown() {
+  const c = bn.getContext('2d'), left = Math.max(0, EVENT_END - Date.now())/1000;
+  c.fillStyle = '#24104a'; c.fillRect(0,0,320,96);
+  c.fillStyle = '#fff';
+  for (let n = 0; n < 40; n++) c.fillRect(n*83 % 320, n*37 % 96, 2, 2);
+  c.drawImage(SPR[14], 4, 24); c.drawImage(SPR[13], 262, 24);
+  c.textAlign = 'center';
+  c.font = '600 16px Mitr, sans-serif';
+  c.fillText(left ? 'อีเวนต์เอเลี่ยนดาวตก' : 'อีเวนต์จบแล้ว', 160, 22);
+  [[left/86400,'วัน'],[left/3600%24,'ชม.'],[left/60%60,'นาที'],[left%60,'วิ']].forEach(([v,t], k) => {
+    const x = 66 + k*48;
+    c.fillStyle = '#f472b6'; c.fillRect(x, 32, 44, 52);
+    c.fillStyle = '#fff'; c.font = 'bold 22px monospace'; c.fillText(String(Math.floor(v)).padStart(2,'0'), x+22, 58);
+    c.font = '12px Mitr, sans-serif'; c.fillText(t, x+22, 76);
+  });
+}
+setInterval(countdown, 1000); countdown();
+
+const cv = document.createElement('canvas');
+cv.width = 320; cv.height = 180;
+cv.style.cssText = 'width:100%;image-rendering:pixelated';
+$('boss').replaceWith(cv);
+cv.id = 'boss';
+$('team').style.marginTop = '4px';
+const g = cv.getContext('2d');
+let tick = 0;
+
+function scene() {
+  tick += s.speed;
+  g.fillStyle = '#0a1a4a'; g.fillRect(0, 0, 320, 180);
+  // ภูเขาน้ำแข็งแบบขั้นบันได
+  for (let x = 0; x < 320; x += 8) {
+    const h = 30 + Math.abs((x % 96) - 48);
+    g.fillStyle = '#1d4f9c'; g.fillRect(x, 150-h, 8, h);
+    g.fillStyle = '#8fd3f4'; g.fillRect(x, 150-h, 8, 4);
+  }
+  g.fillStyle = '#cfefff'; g.fillRect(0, 150, 320, 30);
+  // หิมะตก
+  g.fillStyle = '#fff';
+  for (let n = 0; n < 30; n++) g.fillRect((n*47 + tick) % 320, (n*71 + tick*2) % 180, 2, 2);
+
+  const hit = tick % 12 < 4;
+  const boss = {h:'#fff', c:BCOL[s.mode], s:'#ffd2a6', k:'#111', w:'#f5f0dc'};
+  paint(g, BOSS, 205 + (hit ? 4 : 0), 54, 6, boss);
+
+  team().forEach((i, n) => {
+    const attack = (tick + n*9) % 36 < 8;
+    const x = 4 + n*46 + (attack ? 14 : 0), y = n % 2 ? 100 : 118;
+    g.drawImage(SPR[i], x, y);
+    if (attack) {
+      g.fillStyle = RAR[HEROES[i][2]][0];
+      for (let k = 0; k < 5; k++) g.fillRect(x + 40 + k*4, y + 8 + k*5, 6, 6);
+    }
+  });
+  g.font = 'bold 16px monospace'; g.fillStyle = '#ffd66b';
+  g.fillText('-' + fmt(dps()/5), 230, 50 - (tick % 20));
+}
+setInterval(scene, 80);
+
+spawn(); draw();
+
+// ========== ส่วนเสริม: จัดทีม, เกียร์+อาร์ติแฟกต์, บอสเรด ==========
+s.team = s.team || []; s.inv = s.inv || []; s.eq = s.eq || {}; s.boss = s.boss || 0;
+let hv = null, phase = 0;
+
+// ---------- ทีมและพลังฮีโร่ ----------
+const autoTeam = team, basePower = power;
+team = () => { const t = s.team.filter(i => s.own[i]); return t.length ? t : autoTeam(); };
+const item = id => s.inv.find(x => x.id === id);
+const bonus = i => Object.values(s.eq[i] || {}).reduce((t, id) => t + (item(id)?.v || 0), 0);
+power = i => basePower(i) * (1 + bonus(i) / 100);
+
+// ---------- ดรอปของ ----------
+const NAMES = {g:['ดาบเหล็กดาว','เกราะผลึก','ถุงมือสายฟ้า','รองเท้าสายลม'], a:['เข็มทิศจันทรา','ไข่มุกน้ำลึก','ถ่านเพลิงนิรันดร์','แกนโกเลม']};
+function drop(level) {
+  const t = 'a';
+  const it = {id: Date.now() + Math.random().toString(36).slice(2,6), t, n: NAMES[t][Math.random()*4 | 0],
+    v: Math.round((10 + Math.random()*20) * level)};
+  s.inv.push(it);
+  if (s.inv.length > 40) { // กระเป๋าเต็ม: ทิ้งชิ้นอ่อนสุดที่ไม่ได้ใส่
+    const used = Object.values(s.eq).flatMap(Object.values);
+    const weak = s.inv.filter(x => x.t !== 'w' && !used.includes(x.id)).sort((a,b) => a.v - b.v)[0];
+    if (weak) s.inv.splice(s.inv.indexOf(weak), 1);
+  }
+  return `${it.n} +${it.v}%`;
+}
+
+// ---------- บอสเรด ----------
+const RAID = [
+  {n:'บอสปืน', hp:3000, gem:150, lv:1, bg:['#3b2a1a','#a0703c']},
+  {n:'โกเลมหิน', hp:25000, gem:800, lv:2, bg:['#1f2a24','#5b7a54']},
+  {n:'ทวินอีวิล', hp:150000, gem:4000, lv:4, bg:['#1b0f33','#6b2a5c']}];
+const bar = document.createElement('div');
+bar.id = 'raids'; $('modes').after(bar);
+const oldSpawn = spawn, oldWin = win;
+spawn = () => {
+  oldSpawn(); phase = 0;
+  if (s.mode === 'raid') { hp = max = RAID[s.boss].hp; timer = 60; }
+};
+win = () => {
+  if (s.mode !== 'raid') {
+    const extra = Math.random() < .05 ? drop(.5) : '';
+    oldWin();
+    if (extra) say('บอสดรอป ' + extra);
+    return;
+  }
+  if (s.boss === 2 && phase === 0) {
+    phase = 1; hp = max = 300000; timer = 60;
+    return say('ฝาแฝดรวมร่างเป็นราชินีครึ่งไฟครึ่งน้ำแข็ง!');
+  }
+  const b = RAID[s.boss], g = b.gem * (s.vip ? 2 : 1);
+  s.gem += g; s.pgem += 5 * (s.boss+1); s.raid++;
+  say(`ชนะ${b.n}! +${fmt(g)}💎 ${s.boss < 2 ? 'และ ' + drop(b.lv) : ''}`);
+  spawn(); save(); draw();
+};
+
+// ---------- ภาพบอส ----------
+const GUN = ['.......rrrr.........','.....aaaaaaaa.......','....aaaaaaaaaa......','....akkkkkkkka......','....akyykkyyka......','....aakkkkkkaa......','.....aaaaaaaa.......','...bbbbaaaabbbb.....','mmmmmmmmmbbaabbb....','mkmmmmmmmbbyybbbb...','mmmmmmmmmbaaaab.bb..','...mm..bbbbbbbb.bb..','.......bbrrrrbb.aa..','.......bbb..bbb.....','.......aa....aa.....','......kkk....kkk....'];
+const GOLEM = ['.......aaaaaa.......','......abaaaaaa......','......ayyaayya......','..aaa.aaaaaaaa.aaa..','.aaaaaabbbbbbaaaaaa.','aabaaaaaaaaaaaaaabaa','aaaaaaaaayyaaaaaaaaa','abaa.aaayyyyaaa.aaba','aaaa.baaayyaaab.aaaa','aaaa..aaaaaaaa..aaaa','aabaa.bbbbbbbb.aabaa','aaaaa.aaa..aaa.aaaaa','aaaaa.aaa..aaa.aaaaa','.....aaaa..aaaa.....','....bbbbb..bbbbb....','....................'];
+const TWIN = ['.mmm............mmm.','mm..m..hhhhhh..m..mm','m......hhhhhhhh....m','...n..hhhsssshh.n...','...n..hhsksskhh.n...','...n.hhhssssshh.n...','...n.hh..ssss..hn...','...sccccccyycccccs..','....ssccccccccss....','.......cccccc.......','.......yyyyyy.......','......cccccccc......','.....cccccccccc.....','.......ss..ss.......','.......ss..ss.......','......kkk..kkk......'];
+const WATER = {h:'#38bdf8', s:'#ffe0c2', c:'#1d4ed8', y:'#a5f3fc', m:'#dbeafe', n:'#64748b'};
+const FIRE = {h:'#ef4444', s:'#ffe0c2', c:'#991b1b', y:'#facc15', m:'#fed7aa', n:'#64748b'};
+const gunS = sprite(GUN, {a:'#c08457', b:'#6b4226', m:'#9ca3af', y:'#fde047', r:'#dc2626'});
+const golemS = sprite(GOLEM, {a:'#8b8f98', b:'#585c66', y:'#4ade80'});
+const waterS = sprite(TWIN, WATER), fireS = sprite(TWIN, FIRE);
+// ร่างรวม: ซ้ายน้ำแข็ง ขวาไฟ
+const fuseS = document.createElement('canvas');
+fuseS.width = fireS.width; fuseS.height = fireS.height;
+const half = fireS.width / 2, fg = fuseS.getContext('2d');
+fg.drawImage(waterS, 0, 0, half, fireS.height, 0, 0, half, fireS.height);
+fg.drawImage(fireS, half, 0, half, fireS.height, half, 0, half, fireS.height);
+
+const oldPaint = paint;
+paint = (c, map, x, y, size, pal) => {
+  if (map !== BOSS || s.mode !== 'raid') return oldPaint(c, map, x, y, size, pal);
+  const [sky, ground] = RAID[s.boss].bg;
+  const grad = c.createLinearGradient(0, 0, 0, 150);
+  grad.addColorStop(0, sky); grad.addColorStop(1, ground);
+  c.fillStyle = grad; c.fillRect(0, 0, 320, 150);
+  c.fillStyle = '#fde68a'; c.beginPath(); c.arc(270, 28, 14, 0, 7); c.fill();
+  c.fillStyle = '#0005';
+  for (let n = 0; n < 320; n += 40) c.fillRect(n, 110 - n%3*9, 28, 40 + n%3*9);
+  c.fillStyle = '#2a2233'; c.fillRect(0, 150, 320, 30);
+  c.imageSmoothingEnabled = false;
+  const dx = x > 205 ? 3 : 0;
+  if (s.boss === 0) c.drawImage(gunS, 196+dx, 56, 120, 108);
+  else if (s.boss === 1) c.drawImage(golemS, 188+dx, 40, 132, 122);
+  else if (phase) c.drawImage(fuseS, 190+dx, 46, 128, 118);
+  else {
+    if (hp > max/2) c.drawImage(waterS, 180+dx, 62, 76, 70);
+    c.drawImage(fireS, 242-dx, 90, 76, 70);
+  }
+};
+
+// ---------- หน้าจอ ----------
+const heroBtn = (i, extra='') => `<button class="card" data-x="view:${i}" style="border-color:${RAR[HEROES[i][2]][0]}"><img src="${ICONS[i]}" alt=""><br>${HEROES[i][0]}<br>${HEROES[i][2]} x${s.own[i]}${extra}</button>`;
+PANELS.hero = () => {
+  if (hv === null) return row('แตะฮีโร่เพื่อจัดทีมและใส่ของ (ทีมสูงสุด 4)', '<button data-x="auto">จัดอัตโนมัติ</button>')
+    + '<div class="grid">' + Object.keys(s.own).map(i => heroBtn(i, team().includes(i) ? '<br>✅ ในทีม' : '')).join('') + '</div>';
+  const eq = s.eq[hv] || {};
+  const list = (t, title) => row(`<b>${title}</b>`) + (s.inv.filter(x => x.t === t).sort((a,b) => b.v - a.v)
+    .map(x => row(`${x.n} +${x.v}%`, `<button data-x="eq:${x.id}" class="${eq[t] === x.id ? 'on' : ''}">${eq[t] === x.id ? 'ถอด' : 'ใส่'}</button>`)).join('')
+    || row('ยังไม่มี ไปตีบอสเรด'));
+  return row('<button data-x="back">กลับ</button>', `<button data-x="pick">${team().includes(hv) ? 'เอาออกจากทีม' : 'ใส่ทีม'}</button>`)
+    + row(`<img src="${ICONS[hv]}" alt=""> ${HEROES[hv][0]}`, `พลัง ${fmt(power(hv))}`) + list('g','เกียร์') + list('a','อาร์ติแฟกต์');
+};
+const oldGear = PANELS.gear;
+PANELS.gear = () => oldGear() + PANELS.art() + row(`ของในกระเป๋า ${s.inv.length}/40 (ใส่ได้ที่เมนูตัวละคร)`)
+  + s.inv.map(x => row(`${x.t === 'g' ? '⚔️' : '🔮'} ${x.n}`, `+${x.v}%`)).join('');
+
+function raidBar() {
+  bar.innerHTML = s.mode === 'raid' ? RAID.map((r,k) => `<button data-x="boss:${k}" class="${k === s.boss ? 'on' : ''}">${r.n}</button>`).join('') : '';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.t === 'hero') hv = null;
+  if (b.dataset.x) {
+    const [cmd, arg] = b.dataset.x.split(':');
+    if (cmd === 'view') hv = arg;
+    if (cmd === 'back') hv = null;
+    if (cmd === 'auto') s.team = [];
+    if (cmd === 'boss') { s.boss = +arg; spawn(); }
+    if (cmd === 'pick') {
+      const t = [...team()];
+      if (t.includes(hv)) { if (t.length > 1) t.splice(t.indexOf(hv), 1); }
+      else if (t.length < 4) t.push(hv);
+      else say('ทีมเต็ม เอาออกก่อน 1 ตัว');
+      s.team = t;
+    }
+    if (cmd === 'eq') {
+      const it = item(arg), mine = s.eq[hv] || (s.eq[hv] = {});
+      if (mine[it.t] === arg) delete mine[it.t];
+      else { // ของ 1 ชิ้นใส่ได้ตัวเดียว
+        Object.values(s.eq).forEach(o => { if (o[it.t] === arg) delete o[it.t]; });
+        mine[it.t] = arg;
+      }
+    }
+    save(); draw();
+  }
+  raidBar();
+});
+document.head.insertAdjacentHTML('beforeend', `<style>
+#raids{display:flex;gap:4px}
+button.card{color:#fff;background:linear-gradient(#2b3f8f,#131f52)}
+#arena{border-radius:10px;box-shadow:0 0 14px #e9a93b88}
+button{border-radius:8px}</style>`);
+spawn(); draw(); raidBar();
+
+// ========== เกียร์พิเศษจากบอส + คราฟ ==========
+const SP = {
+  gun:  {n:'ปืนระดับ 4', v:150, p:.0001},
+  spell:{n:'คาถาเหลืองเจ็ดสี', v:200, p:.0001},
+  sf:   {n:'เคียวเพลิง', v:80, p:.001},
+  si:   {n:'เคียวเหมันต์', v:80, p:.001},
+  leg:  {n:'[Legendary] เคียวคู่เพลิงเหมันต์', v:600}
+};
+const PX = {
+  gun: sprite(['............','.yaaaaaaaaaa','aaaaayyyaaaa','aaaaaaaaaaa.','.bbbaa......','.bbb.a......','.bbb........','bbb.........'], {a:'#9ca3af', b:'#78350f', y:'#22d3ee'}),
+  spell: sprite(['.....1......','..7......2..','....yyyy....','....ykky....','6...yyyy...3','....ykky....','....yyyy....','..5......4..'],
+    {y:'#fde047', 1:'#ef4444', 2:'#f97316', 3:'#facc15', 4:'#22c55e', 5:'#06b6d4', 6:'#3b82f6', 7:'#a855f7'}),
+  sf: sprite(['..aaaaaa....','.aayyyyaaa..','aa......abb.','a.......bb..','.......bb...','......bb....','.....bb.....','....bb......'], {a:'#ef4444', y:'#facc15', b:'#6b4226'}),
+  si: sprite(['..aaaaaa....','.aayyyyaaa..','aa......abb.','a.......bb..','.......bb...','......bb....','.....bb.....','....bb......'], {a:'#38bdf8', y:'#e0f2fe', b:'#475569'})
+};
+PX.leg = document.createElement('canvas');
+PX.leg.width = PX.sf.width * 2; PX.leg.height = PX.sf.height;
+PX.leg.getContext('2d').drawImage(PX.sf, 0, 0);
+PX.leg.getContext('2d').drawImage(PX.si, PX.sf.width, 0);
+const pic = k => `<img src="${PX[k].toDataURL()}" alt="" style="height:30px;vertical-align:middle">`;
+
+Object.assign(SP, {
+  gc:{n:'ปืนพกขึ้นสนิม', v:15, p:.6}, ge:{n:'ไรเฟิลพลาสมา', v:60, p:.05},
+  rc:{n:'เศษหินโกเลม', v:25, p:.6}, re:{n:'ถุงมือหินผา', v:90, p:.05}});
+const RANK = {gc:'Common', ge:'Epic', gun:'Legendary', rc:'Common', re:'Epic', spell:'Legendary', sf:'Epic', si:'Epic', leg:'Legendary'};
+const RCOL = {Common:'#cbd5e1', Epic:'#c470ff', Legendary:'#ffb020'};
+const gunMap = ['............','.yaaaaaaaaaa','aaaaayyyaaaa','aaaaaaaaaaa.','.bbbaa......','.bbb.a......','.bbb........','bbb.........'];
+const rockMap = ['............','....aaaa....','..aaayaaaa..','.aayaaaabaa.','.aaaaabbbaa.','aaaabbbbbbaa','.bbbbbbbbbb.','............'];
+PX.gc = sprite(gunMap, {a:'#8b6f5c', b:'#4b3621', y:'#a8a29e'});
+PX.ge = sprite(gunMap, {a:'#7c3aed', b:'#312e81', y:'#f0abfc'});
+PX.rc = sprite(rockMap, {a:'#9ca3af', b:'#6b7280', y:'#d1d5db'});
+PX.re = sprite(rockMap, {a:'#8b5cf6', b:'#4c1d95', y:'#4ade80'});
+
+const has = k => s.inv.find(x => x.k === k);
+function give(k) { // ของซ้ำนับจำนวนซ้อนกัน
+  const x = has(k);
+  if (x) x.c = (x.c || 1) + 1;
+  else s.inv.push({id:'sp-' + k + Date.now(), t:'w', k, n:SP[k].n, v:SP[k].v, c:1});
+}
+// บอสเคียวดรอปแค่เคียว
+const BOSSDROP = [['gc','ge','gun'], ['rc','re','spell'], ['sf','si']];
+const winBeforeSpecial = win;
+win = () => {
+  const boss = s.boss, final = s.mode === 'raid' && !(boss === 2 && phase === 0);
+  winBeforeSpecial();
+  if (!final) return;
+  const got = BOSSDROP[boss].filter(k => (has(k)?.c || 0) < 10 && (s.vip || Math.random() < SP[k].p));
+  if (!got.length) return;
+  got.forEach(give);
+  say('เข้ากระเป๋า: ' + got.map(k => `${SP[k].n} (${RANK[k]})`).join(', ')); save(); draw();
+};
+
+// ---------- หน้ากระเป๋าเกียร์ ----------
+const upgradeRow = PANELS.gear;
+PANELS.gear = () => {
+  const bag = s.inv.filter(x => x.t !== 'a');
+  const cards = bag.map(x => {
+    const r = RANK[x.k] || 'Common';
+    return `<div class="card" style="border-color:${RCOL[r]}">${x.k ? pic(x.k) : '⚔️'}<br>${x.n}<br><span style="color:${RCOL[r]}">${r}</span><br>+${x.v}% x${x.c || 1}${x.k ? '/10' : ''}</div>`;
+  }).join('');
+  return row(`<b>กระเป๋าเกียร์</b> (${bag.length} ชนิด)`)
+    + (cards ? `<div class="grid">${cards}</div>` : row('กระเป๋าว่าง ไปตีบอสเรด'))
+    + row(`${pic('leg')} คราฟเคียวคู่ Legendary (เพลิง + เหมันต์)`, '<button data-x="craft">คราฟ</button>')
+    + row('<b>ดรอปของบอส</b>' + (s.vip ? ' (แอดมิน 100%)' : ''))
+    + row('บอสปืน: Common 60%, Epic 5%, Legendary 0.01%')
+    + row('โกเลมหิน: Common 60%, Epic 5%, Legendary 0.01%')
+    + row('ทวินอีวิล: เคียวเท่านั้น อันละ 0.1%')
+    + row(`ดาบคู่ใจ Lv.${s.gear}`, btn('gear', 'อัป ' + fmt(200*(s.gear+1)) + '💎'));
+};
+const artBefore = PANELS.art;
+PANELS.art = () => artBefore() + s.inv.filter(x => x.t === 'a').map(x => row(`🔮 ${x.n}`, `+${x.v}%`)).join('');
+
+const heroBefore = PANELS.hero;
+PANELS.hero = () => {
+  if (hv === null) return heroBefore();
+  const eq = s.eq[hv] || {};
+  return heroBefore() + row('<b>เกียร์พิเศษ</b>') + (s.inv.filter(x => x.t === 'w')
+    .map(x => row(`${pic(x.k)} ${x.n} +${x.v}%`, `<button data-x="eq:${x.id}">${eq.w === x.id ? 'ถอด' : 'ใส่'}</button>`)).join('')
+    || row('ยังไม่มี ไปตีบอสเรด'));
+};
+document.addEventListener('click', e => {
+  if (e.target.closest('button')?.dataset.x !== 'craft') return;
+  if ((has('leg')?.c || 0) >= 10) return say('เคียวคู่เต็ม 10 แล้ว');
+  if (!has('sf') || !has('si')) return say('ต้องมีเคียวเพลิงและเคียวเหมันต์ครบทั้ง 2');
+  ['sf','si'].forEach(k => {
+    const x = has(k);
+    x.c = (x.c || 1) - 1;
+    if (x.c > 0) return;
+    Object.values(s.eq).forEach(o => { if (o.w === x.id) delete o.w; });
+    s.inv.splice(s.inv.indexOf(x), 1);
+  });
+  give('leg'); say('คราฟสำเร็จ! ได้เคียวคู่ Legendary'); save(); draw();
+});
+draw();
+
+// ========== เพลง เสียง และแอนิเมชันของแรร์ ==========
+let ac, muted = false, beat = 0, lastHit = 0;
+function tone(f, len, type='square', vol=.05, delay=0) {
+  if (!ac || muted || document.hidden) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime + delay;
+  o.type = type === 'sine' ? type : 'triangle'; o.frequency.value = f; vol *= .7;
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + len);
+}
+// ทำนองแต่งใหม่: ตื้อ ตื้อ ดื้อ ตื้อ ดื้อ ดื้อ
+const TUNE = [330,330,247,330,247,247,330,330,392,294,392,294, 262,262,196,262,196,196,294,294,370,247,294,247];
+setInterval(() => {
+  const i = beat++ % TUNE.length;
+  tone(TUNE[i], .16, 'square', .035);
+  if (i % 3 === 0) tone(TUNE[i]/4, .3, 'triangle', .12);
+}, 210);
+const jingle = notes => notes.forEach((f,k) => tone(f, .25, 'square', .08, k*.11));
+
+document.addEventListener('pointerdown', () => { // เบราว์เซอร์ให้เสียงดังได้หลังแตะจอ
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+});
+document.addEventListener('click', e => { if (e.target.closest('button')) tone(880, .05, 'square', .04); });
+
+const mute = document.createElement('button');
+mute.textContent = '🔊 เสียง';
+mute.onclick = () => { muted = !muted; mute.textContent = muted ? '🔇 ปิดเสียง' : '🔊 เสียง'; };
+$('speeds').after(mute);
+
+document.head.insertAdjacentHTML('beforeend', `<style>
+#pop{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#05040fee;z-index:99;text-align:center;overflow:hidden;animation:flash .5s}
+#pop i{position:absolute;width:200vmax;height:200vmax;background:repeating-conic-gradient(var(--c) 0 6deg,transparent 6deg 20deg);opacity:.25;animation:spin 8s linear infinite}
+#pop img{position:relative;width:180px;image-rendering:pixelated;animation:boom .8s cubic-bezier(.2,1.8,.4,1) both}
+#pop b,#pop span{position:relative;text-shadow:0 0 12px var(--c)}
+#pop b{font-size:30px;color:var(--c)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes boom{from{transform:scale(0) rotate(-180deg)}}
+@keyframes flash{from{background:#fff}}
+</style>`);
+const queue = [];
+function show() {
+  if ($('pop') || !queue.length) return;
+  const q = queue.shift(), d = document.createElement('div');
+  d.id = 'pop'; d.style.setProperty('--c', q.color);
+  d.innerHTML = `<i></i><span>${q.head}</span><img src="${q.img}" alt=""><b>${q.name}</b><span>${q.rank}</span><span>แตะเพื่อปิด</span>`;
+  const close = () => { if (!d.isConnected) return; d.remove(); show(); };
+  d.onclick = close; setTimeout(close, 3500);
+  document.body.append(d);
+  jingle([392,523,659,784,1047,784,1047,1319]);
+}
+
+// ของโหด: Legendary และเคียว / ฮีโร่: SECRET และ E-ternal
+const RARE = ['gun','spell','sf','si','leg'];
+const snap = () => Object.fromEntries(RARE.map(k => [k, has(k)?.c || 0]));
+let before = snap();
+function checkDrop() {
+  const now = snap();
+  RARE.filter(k => now[k] > before[k] && (before[k] === 0 || now[k] === 10)).forEach(k => queue.push({
+    head:'คุณดรอปของแรร์!', name:SP[k].n, rank:RANK[k], color:RCOL[RANK[k]], img:PX[k].toDataURL()}));
+  before = now; show();
+}
+const winBeforeSound = win;
+win = () => {
+  if (Date.now() - lastHit > 600) { lastHit = Date.now(); jingle([523,784]); }
+  winBeforeSound(); checkDrop();
+};
+document.addEventListener('click', checkDrop);
+
+function watchSummon(fn) {
+  return (...args) => {
+    const old = {...s.own};
+    fn(...args); jingle([440,554,659]);
+    Object.keys(s.own).filter(i => s.own[i] > (old[i] || 0) && ['SECRET','E-ternal'].includes(HEROES[i][2]))
+      .forEach(i => queue.push({head:'สุ่มได้ตัวระดับสูง!', name:HEROES[i][0], rank:HEROES[i][2],
+        color:HEROES[i][2] === 'SECRET' ? '#ff3d6e' : '#7dd3fc', img:ICONS[i]}));
+    show();
+  };
+}
+summon = watchSummon(summon);
+eventSummon = watchSummon(eventSummon);
+
+// ========== สกิลฮีโร่ + เสียงพิกเซล ==========
+// ชื่อ, คูลดาวน์(วิ), เสียง [จาก, ไป] ตามระดับ
+const SKILL = {
+  R:['ฟันเร็ว',6,[900,200]], SR:['สายฟ้า',8,[200,1600]], SSR:['ระเบิดเพลิง',10,[400,50]],
+  UR:['อุกกาบาต',13,[1400,60]], SECRET:['ลำแสงทำลายล้าง',16,[100,2000]], 'E-ternal':['ฝนแสงนิรันดร์',20,[500,2400]]};
+const cool = {}, fx = [];
+let auto = false;
+
+function zap(from, to, len) {
+  if (!ac || muted) return;
+  const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime;
+  o.type = 'sine';
+  for (let k = 0; k < 10; k++) o.frequency.setValueAtTime(from * (to/from) ** (k/9), t + k*len/10); // ไล่เสียงเป็นขั้น ๆ
+  v.gain.setValueAtTime(.09, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(v); v.connect(ac.destination); o.start(t); o.stop(t + len);
+}
+function crunch(len) { // เสียงระเบิด 8 บิต
+  if (!ac || muted) return;
+  const buf = ac.createBuffer(1, ac.sampleRate*len, ac.sampleRate), d = buf.getChannelData(0);
+  let val = 0;
+  for (let k = 0; k < d.length; k++) {
+    if (k % 24 === 0) val = Math.random() < .5 ? -1 : 1;
+    d[k] = val * .025 * (1 - k/d.length);
+  }
+  const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start();
+}
+function useSkill(i) {
+  if (cool[i] > 0 || !team().includes(i) || hp <= 0) return;
+  const r = HEROES[i][2], [name, cd, snd] = SKILL[r];
+  const mul = dps() / team().reduce((t,k) => t + power(k), 0);
+  const dmg = Math.min(power(i) * mul * 4, max * .12);
+  hp -= dmg; cool[i] = cd;
+  VOICE[i]();
+  if (i == 14) { buff = 10; say('พรแห่งรุ่งอรุณ! ดาเมจทั้งทีม x2 นาน 10 วิ'); }
+  fx.push({r, name, dmg, t:0});
+}
+
+const skillBar = document.createElement('div');
+skillBar.id = 'skills'; skillBar.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin-top:6px';
+$('arena').after(skillBar);
+const autoBtn = document.createElement('button');
+autoBtn.textContent = 'ออโต้สกิล: ปิด';
+autoBtn.onclick = () => { auto = !auto; autoBtn.textContent = 'ออโต้สกิล: ' + (auto ? 'เปิด' : 'ปิด'); };
+$('speeds').after(autoBtn);
+skillBar.onclick = e => { const b = e.target.closest('button'); if (b) useSkill(b.dataset.sk); };
+
+setInterval(() => {
+  const t = team(), key = t.join();
+  if (skillBar.dataset.k !== key) {
+    skillBar.dataset.k = key;
+    skillBar.innerHTML = t.map(i => `<button data-sk="${i}"></button>`).join('');
+  }
+  t.forEach((i,n) => {
+    cool[i] = Math.max(0, (cool[i] || 0) - .1*s.speed);
+    if (auto) useSkill(i);
+    const b = skillBar.children[n]; if (!b) return;
+    b.textContent = `${HEROES[i][0]}: ${cool[i] ? Math.ceil(cool[i]) + ' วิ' : SKILL[HEROES[i][2]][0]}`;
+    b.style.opacity = cool[i] ? .5 : 1;
+  });
+}, 100);
+
+function box(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x & ~3, y & ~3, w, h); }
+setInterval(() => {
+  fx.forEach(f => {
+    const t = f.t++, c = RAR[f.r][0];
+    if (f.r === 'R') for (let k = 0; k < 14; k++) box(200 + k*6 + t*3, 50 + k*6, 8, 8, '#fff');
+    else if (f.r === 'SR') for (let k = 0; k < 18; k++) box(245 + (k%3)*12 - 12, k*8, 8, 8, k%2 ? '#fde047' : c);
+    else if (f.r === 'SSR') for (let k = 0; k < 20; k++) box(248 + Math.cos(k)*t*9, 100 + Math.sin(k)*t*7, 8, 8, k%2 ? '#f97316' : '#fde047');
+    else if (f.r === 'UR') { for (let k = 0; k < 6; k++) box(120 + t*14 - k*10, t*11 - k*8, 24 - k*3, 24 - k*3, k ? '#f97316' : c); }
+    else if (f.r === 'SECRET') { box(60, 88, 260, 40 - t*2, c); box(60, 96, 260, 24 - t*2, '#fff'); }
+    else for (let k = 0; k < 30; k++) box(k*11, (t*16 + k*37) % 160, 4, 20, k%2 ? '#fff' : '#7dd3fc');
+    g.fillStyle = '#fff'; g.font = 'bold 14px Mitr, sans-serif';
+    g.fillText(`${f.name} -${fmt(f.dmg)}`, 90, 18 + t);
+  });
+  for (let k = fx.length - 1; k >= 0; k--) if (fx[k].t > 10) fx.splice(k, 1);
+}, 80);
+
+// ========== ลิมิตของซ้ำ 10 ชิ้น + ซ้อนแล้วแรงขึ้น ==========
+function limit() {
+  s.inv.filter(x => SP[x.k]).forEach(x => {
+    x.c = Math.min(10, x.c || 1);
+    x.v = Math.round(SP[x.k].v * (1 + .2*(x.c - 1))); // ซ้อนละ +20% ของค่าเดิม
+  });
+  Object.keys(s.own).forEach(i => {
+    if (['SECRET','E-ternal'].includes(HEROES[i][2])) s.own[i] = Math.min(10, s.own[i]);
+  });
+}
+const saveBefore = save;
+save = () => { limit(); saveBefore(); };
+save(); draw();
+
+// ========== เสียงสกิลเฉพาะตัว + บัฟ ==========
+let buff = 0;
+const baseDps = dps;
+dps = () => baseDps() * (buff > 0 ? 2 : 1);
+setInterval(() => buff = Math.max(0, buff - .1*s.speed), 100);
+// เล่นโน้ตเรียงกัน: โน้ต, ชนิดคลื่น, ระยะห่าง, ความยาว
+const play = (notes, type, gap, len, vol=.08) => notes.forEach((f,k) => tone(f, len, type, vol, k*gap));
+const VOICE = [
+  () => play([1200,900], 'square', .06, .07),                       // นินจา: ฟึ่บฟับ
+  () => { zap(2400,600,.12); play([1800,2200], 'square', .1, .05); }, // นักดาบ: ดาบกระทบ
+  () => { zap(150,900,.5); crunch(.5); },                           // จอมเวทเพลิง: ไฟพุ่ง
+  () => play([700,1050,880,1320], 'triangle', .08, .12, .15),       // สาวหูแมว: เหมียว
+  () => { play([100,1600,120,1900,90], 'sawtooth', .05, .08); crunch(.2); }, // ซามูไรสายฟ้า
+  () => play([2093,1760,2637,2349,3136], 'sine', .07, .3),          // เจ้าหญิงน้ำแข็ง: ผลึก
+  () => play([110,104,98,147], 'sawtooth', .15, .4),                // ราชาวิญญาณ: ทุ้มลึก
+  () => { zap(300,80,.6); crunch(.6); },                            // สิงห์เพลิง: คำราม
+  () => { play([196,294,392,587], 'square', .09, .3); zap(100,1200,.6); }, // เทพนักรบ
+  () => { crunch(.15); play([90,70], 'square', .1, .15, .12); },    // กรวดจิ๋ว: หินตก
+  () => play([600,1400,500,1500,700], 'square', .04, .05),          // วุ้นสายฟ้า: ช็อต
+  () => { play([220,220,330], 'square', .08, .07); crunch(.3); },   // ด้วงเกราะ: กระแทก
+  () => play([659,784,988,1175,988], 'triangle', .12, .35, .14),    // จิ้งจอกจันทรา: ขลุ่ย
+  () => { zap(80,2600,.8); play([415,523,622,831], 'sawtooth', .1, .4, .05); crunch(.7); }, // มังกรผลึก
+  () => { // เทพีรุ่งอรุณ: ระฆังสวรรค์กับคอรัส
+    play([523,659,784,1047,1319,1568,2093], 'sine', .13, 1.4, .09);
+    [262,330,392,523].forEach(f => { tone(f, 2.2, 'triangle', .06); tone(f*1.006, 2.2, 'sine', .06); });
+  }
+];
+
+// ========== อัปเดตใหญ่: เกียร์พาสซีฟ ธาตุ บอสทอง ==========
+Object.entries({gc:'ปืนเขี้ยวหมาป่า', ge:'ปืนใหญ่ดาวหาง', gun:'★4 อสนีพิฆาตฟ้า', rc:'แก่นศิลาบรรพกาล', re:'หัตถ์ไททัน',
+  spell:'★4 มนตราเจ็ดสวรรค์', sf:'จันทร์เสี้ยวอัคคี', si:'จันทร์เสี้ยวเหมันต์', leg:'★4 เคียวคู่นิรันดร์ สวรรค์–นรก'}).forEach(([k,n]) => SP[k].n = n);
+Object.assign(SP, {
+  dust:{n:'เหรียญฝุ่นดาว', v:10, p:.5}, cape:{n:'ผ้าคลุมสุริยะทอง', v:120, p:.0001},
+  neck:{n:'สร้อยอรุณนิรันดร์', v:250, p:.00001}, glove:{n:'ถุงมือผู้หยุดกาล', v:400, p:.0000001}});
+Object.assign(RANK, {leg:'Eternal', dust:'Common', cape:'Secret', neck:'Eternal', glove:'DY'});
+Object.assign(RCOL, {Secret:'#ff3d6e', Eternal:'#7dd3fc', DY:'#fde047'});
+const INFO = {gun:'ตีแล้วติดสายฟ้า', sf:'ตีแล้วติดไฟ', si:'ตีแล้วเลือดไหล', leg:'ติดไฟ + เลือดไหล', cape:'เลือดไหล', glove:'ปุ่มหยุดเวลา 10 วิ'};
+const orb = (a,b) => sprite(['....bbbb....','..bbaaaabb..','.baawwaaaab.','.baawaaaaab.','.baaaaaaaab.','..bbaaaabb..','....bbbb....'], {a,b});
+PX.dust = orb('#cbd5e1','#64748b'); PX.neck = orb('#7dd3fc','#f5b301'); PX.glove = orb('#a855f7','#f5b301');
+PX.cape = sprite(['...yyyyyy...','..yaaaaaay..','..aaayaaaa..','.aaayyyaaaa.','.aaaayaaaaa.','aaaaaaaaaaaa','aa.aaaaaa.aa','a...aa.aa..a'], {a:'#f5b301', y:'#fff3b0'});
+RARE.push('cape','neck','glove'); before = snap();
+
+s.eq = {}; power = basePower; // ไม่ต้องสวมใส่ มีในคลังก็บัฟ
+const gearPct = () => s.inv.reduce((t,x) => t + x.v, 0);
+const rating = () => Math.round(team().reduce((t,i) => t + power(i), 0) * (1 + gearPct()/100) * (1 + s.gear*.2));
+
+// ธาตุ: ไฟ น้ำ สายฟ้า (น้ำชนะไฟ ไฟชนะสายฟ้า สายฟ้าชนะน้ำ)
+const ELEM = {2:'ไฟ', 4:'สายฟ้า', 5:'น้ำ', 7:'ไฟ', 10:'สายฟ้า', 12:'น้ำ', 13:'ไฟ'};
+const BEAT = {น้ำ:'ไฟ', ไฟ:'สายฟ้า', สายฟ้า:'น้ำ'};
+let golden = false, stop = 0, stopCd = 0, frozen = 0, cast = 0, castText = '';
+const tier = () => Math.floor((s.floor-1)/50);
+const bossElem = () => ({hard:'ไฟ', insane:'สายฟ้า', xmas:'น้ำ', inf:['ไฟ','น้ำ','สายฟ้า'][tier()%3],
+  raid: s.boss === 2 && !phase ? 'ไฟ' : ''}[s.mode] || '');
+const elemMul = i => !ELEM[i] ? 1 : ELEM[i] === bossElem() ? .5 : BEAT[ELEM[i]] === bossElem() ? 1.5 : 1;
+function effects() {
+  const t = team().map(Number), e = [];
+  if (t.some(i => ELEM[i] === 'ไฟ') && bossElem() !== 'ไฟ' || has('sf') || has('leg')) e.push('🔥ติดไฟ');
+  if (t.some(i => ELEM[i] === 'สายฟ้า') || has('gun')) e.push('⚡ช็อต');
+  if (has('si') || has('leg') || has('cape')) e.push('🩸เลือดไหล');
+  return e;
+}
+const dpsBefore = dps;
+dps = () => {
+  const t = team(), sum = t.reduce((a,i) => a + power(i), 0) || 1;
+  const el = t.reduce((a,i) => a + power(i)*elemMul(i), 0) / sum;
+  const raw = dpsBefore() * el * (1 + gearPct()/100) * (1 + effects().length*.1);
+  const lock = phase ? 5 : 3; // ตัวล็อกพลัง: บอสต้องอยู่อย่างน้อย 3 วิ (ร่างรวม 5 วิ)
+  return Math.min(raw, max / (lock * s.speed));
+};
+
+const spawnBefore = spawn;
+spawn = () => {
+  spawnBefore(); cast = 0;
+  golden = s.mode === 'inf' && Math.random() < .1;
+  if (['insane','raid'].includes(s.mode)) hp = max *= 2;
+  if (golden) hp = max *= 3;
+};
+const winGear = win;
+win = () => {
+  const gold = golden;
+  winGear();
+  if (!gold) return;
+  const got = ['dust','cape','neck','glove'].filter(k => (has(k)?.c || 0) < 10 && (s.vip || Math.random() < SP[k].p));
+  got.forEach(give);
+  s.gem += 2000;
+  say('บอสทองคำ! +2,000💎 ' + got.map(k => SP[k].n).join(', ')); save(); draw(); checkDrop();
+};
+
+// ---------- กระเป๋า: แตะเพื่อดูความสามารถ ----------
+let sel = null;
+PANELS.gear = () => row(`<b>คลังเกียร์</b> (บัฟรวม +${fmt(gearPct())}%)`)
+  + (sel && has(sel) ? row(`${pic(sel)} <b>${SP[sel].n}</b><br>${RANK[sel]} ${INFO[sel] || 'เพิ่มพลังทีม'}`, `+${has(sel).v}%`) : row('แตะเกียร์เพื่อดูความสามารถ'))
+  + '<div class="grid">' + s.inv.filter(x => x.k).map(x =>
+    `<button class="card" data-x="sel:${x.k}" style="border-color:${RCOL[RANK[x.k]]}">${pic(x.k)}<br>${SP[x.k].n}<br>${RANK[x.k]} x${x.c}</button>`).join('') + '</div>'
+  + row('คราฟจันทร์เสี้ยวคู่ เป็น Eternal', '<button data-x="craft">คราฟ</button>')
+  + row('บอสทองคำ (อินฟินิตี้ 10%): Common 50%, Secret 0.01%, Eternal 0.001%, DY 1 ใน 10 ล้าน')
+  + row(`ดาบคู่ใจ Lv.${s.gear}`, btn('gear', 'อัป ' + fmt(200*(s.gear+1)) + '💎'));
+PANELS.hero = () => row('แตะฮีโร่เพื่อใส่หรือเอาออกจากทีม', '<button data-x="auto">จัดอัตโนมัติ</button>')
+  + '<div class="grid">' + Object.keys(s.own).map(i => heroBtn(i, `<br>${ELEM[i] || 'ไร้ธาตุ'}${team().includes(i) ? ' ✅' : ''}`).replace('view:', 'tm:')).join('') + '</div>';
+document.addEventListener('click', e => {
+  const [cmd, arg] = (e.target.closest('button')?.dataset.x || '').split(':');
+  if (cmd === 'sel') sel = arg;
+  else if (cmd === 'tm') { hv = arg; const t = [...team()];
+    if (t.includes(arg)) { if (t.length > 1) t.splice(t.indexOf(arg), 1); }
+    else if (t.length < 4) t.push(arg); else say('ทีมเต็ม เอาออกก่อน 1 ตัว');
+    s.team = t; hv = null; }
+  else return;
+  save(); draw();
+});
+
+// ---------- หยุดเวลา + สกิลบอส ----------
+const stopBtn = document.createElement('button');
+$('speeds').after(stopBtn);
+stopBtn.onclick = () => { if (!stopCd) { stop = 10; stopCd = 60; frozen = timer; play([880,660,440,330], 'sine', .2, .8); } };
+const hud = document.createElement('p'); $('modes').before(hud);
+setInterval(() => {
+  stop = Math.max(0, stop - .1); stopCd = Math.max(0, stopCd - .1);
+  if (stop) timer = frozen;
+  stopBtn.hidden = !has('glove');
+  stopBtn.textContent = stopCd ? `หยุดเวลา ${Math.ceil(stopCd)}` : 'หยุดเวลา';
+  hud.textContent = `⚔️ ค่าพลัง ${fmt(rating())}`;
+  if (stop) return;
+  cast += .1;
+  if (cast < 2.5) return;
+  cast = 0;
+  if (team().map(Number).includes(14)) castText = '🔒 เทพีรุ่งอรุณผนึกสกิลบอส';
+  else { castText = 'บอสใช้คลื่นนรก!'; hp = Math.min(max, hp + max*.08); team().forEach(i => cool[i] = (cool[i] || 0) + 3); tone(90, .6, 'sine', .15); }
+}, 100);
+
+// ---------- ภาพบอสใหม่ ----------
+const DEMON = ['.y................y.','.yy..............yy.','..yy...aaaaaa...yy..','...yyaaaaaaaaaayy...','....aawwaaaawwaa....','....aawkaaaakwaa....','.bb.aaaaaaaaaaaa.bb.','bbbb.awkwkwkwka.bbbb','b.bbbaaaaaaaaaabbb.b','..bbbcccccccccccbb..','..aa.ccyyccyycc.aa..','.aaa.cccyyyyccc.aaa.','.aa..cccccccccc..aa.','.ww..ccc....ccc..ww.','.....aaa....aaa.....','....kkkk....kkkk....'];
+const PAL = [['#ef4444','#7f1d1d','#334155'],['#38bdf8','#1e3a8a','#e0f2fe'],['#a855f7','#4c1d95','#22d3ee'],['#22c55e','#14532d','#854d0e'],['#f472b6','#831843','#312e81']];
+const cache = {};
+const demon = k => cache[k] || (cache[k] = sprite(DEMON, k === 'g' ? {a:'#fbbf24', b:'#b45309', c:'#fde68a', y:'#fff7cc'}
+  : {a:PAL[k][0], b:PAL[k][1], c:PAL[k][2], y:'#fde047'}));
+const paintBefore = paint;
+paint = (c, map, x, y, size, pal) => {
+  if (map !== BOSS) return paintBefore(c, map, x, y, size, pal);
+  c.shadowColor = golden ? '#fde047' : phase ? '#fff' : '#f472b6'; c.shadowBlur = 16;
+  if (s.mode === 'raid') paintBefore(c, map, x, y, size, pal);
+  else {
+    const k = golden ? 'g' : s.mode === 'inf' ? tier() % 5 : {easy:3, hard:0, insane:2, xmas:4}[s.mode];
+    c.imageSmoothingEnabled = false;
+    c.drawImage(demon(k), x > 205 ? 188 : 184, 44, 132, 108);
+  }
+  c.shadowBlur = 0;
+};
+// แรเงาไล่สีให้ฮีโร่
+SPR.forEach((cv2, i) => {
+  const c = cv2.getContext('2d'), gr = c.createLinearGradient(0, 0, 0, cv2.height);
+  gr.addColorStop(0, '#ffffff55'); gr.addColorStop(.5, '#ffffff00'); gr.addColorStop(1, RAR[HEROES[i][2]][0] + '66');
+  c.globalCompositeOperation = 'source-atop'; c.fillStyle = gr; c.fillRect(0, 0, cv2.width, cv2.height);
+  c.globalCompositeOperation = 'source-over'; ICONS[i] = cv2.toDataURL();
+});
+setInterval(() => {
+  g.font = '12px Mitr, sans-serif'; g.fillStyle = '#fff';
+  g.fillText(effects().join(' '), 6, 174);
+  g.fillText(stop ? '⏳ เวลาหยุด' : castText, 6, 34);
+  if (bossElem()) g.fillText('ธาตุบอส: ' + bossElem(), 236, 174);
+}, 80);
+save(); spawn(); draw();
+
+// ========== อัปเกรดเกียร์ทุกชิ้น + ดูของดรอป ==========
+const COST = {Common:500, Epic:2000, Legendary:8000, Secret:20000, Eternal:30000, DY:100000};
+const limitBefore = limit;
+limit = () => { limitBefore(); s.inv.filter(x => SP[x.k]).forEach(x => x.v = Math.round(x.v * (1 + .1*(x.lv || 0)))); };
+
+const gearPanel = PANELS.gear;
+PANELS.gear = () => {
+  const x = sel && has(sel);
+  const detail = x ? `<div id="sheet">${row(`${pic(sel)} <b>${SP[sel].n}</b><br>${RANK[sel]} Lv.${x.lv || 0}/20<br>${INFO[sel] || 'เพิ่มพลังทีม'} +${fmt(x.v)}%`,
+    '<button data-x="shut">ปิด</button>')}${(x.lv || 0) < 20
+    ? `<button data-x="up:${sel}" style="width:100%">อัปเลเวล ${fmt(COST[RANK[sel]] * ((x.lv || 0)+1))}💎</button>` : row('เลเวลเต็มแล้ว')}</div>` : '';
+  const cards = '<div class="bag">' + s.inv.filter(y => y.k).map(y =>
+    `<button class="card" data-x="sel:${y.k}" style="border-color:${RCOL[RANK[y.k]]}">${pic(y.k)}<br>${SP[y.k].n}<br><span style="color:${RCOL[RANK[y.k]]}">${RANK[y.k]}</span><br>Lv.${y.lv || 0} x${y.c}</button>`).join('') + '</div>';
+  return row(`<b>คลังเกียร์</b> (บัฟรวม +${fmt(gearPct())}%)`) + row('แตะเกียร์เพื่อดูและอัปเลเวล') + cards
+    + row('คราฟจันทร์เสี้ยวคู่ เป็น Eternal', '<button data-x="craft">คราฟ</button>')
+    + row(`ดาบคู่ใจ Lv.${s.gear}`, btn('gear', 'อัป ' + fmt(200*(s.gear+1)) + '💎')) + detail;
+};
+
+function dropList() {
+  const sp = (k, rate) => row(`${pic(k)} ${SP[k].n}<br><span style="color:${RCOL[RANK[k]]}">${RANK[k]}</span>${has(k) ? ` (มี ${has(k).c}/10)` : ''}`, s.vip ? '100%' : rate);
+  if (s.mode === 'raid') return [
+    () => sp('gc','60%') + sp('ge','5%') + sp('gun','0.01%') + row('🔮 อาร์ติแฟกต์สุ่ม', '100%'),
+    () => sp('rc','60%') + sp('re','5%') + sp('spell','0.01%') + row('🔮 อาร์ติแฟกต์สุ่ม', '100%'),
+    () => sp('sf','0.1%') + sp('si','0.1%') + row('ต้องชนะร่างรวมถึงจะดรอป')][s.boss]();
+  const art = {easy:'0.5%', hard:'2%', insane:'8%', inf:'2%', xmas:'12%'}[s.mode];
+  return row('🔮 อาร์ติแฟกต์ติดตัว', art) + row('🔮 อาร์ติแฟกต์พลังเสริม', '5%')
+    + (s.mode === 'inf' ? row('<b>เฉพาะบอสทองคำ (เกิด 10%)</b>') + sp('dust','50%') + sp('cape','0.01%') + sp('neck','0.001%') + sp('glove','1 ใน 10 ล้าน') : '');
+}
+const dropBtn = document.createElement('button');
+dropBtn.textContent = '🎁 ดูของดรอปบอส';
+$('arena').before(dropBtn);
+dropBtn.onclick = () => {
+  const d = document.createElement('div');
+  d.id = 'drops';
+  const name = s.mode === 'raid' ? RAID[s.boss].n : 'โหมด' + MODES[s.mode][0];
+  d.innerHTML = row(`<b>ของดรอป: ${name}</b>`, '<button>ปิด</button>') + dropList();
+  d.onclick = e => { if (e.target.closest('button')) d.remove(); };
+  document.body.append(d);
+};
+
+document.addEventListener('click', e => {
+  const [cmd, k] = (e.target.closest('button')?.dataset.x || '').split(':');
+  if (cmd === 'shut') sel = null;
+  else if (cmd === 'up') {
+    const x = has(k), cost = x && COST[RANK[k]] * ((x.lv || 0)+1);
+    if (!x || (x.lv || 0) >= 20) return;
+    if (s.gem < cost) return say('เพชรไม่พอ ต้องใช้ ' + fmt(cost));
+    s.gem -= cost; x.lv = (x.lv || 0) + 1; say(`${SP[k].n} เป็น Lv.${x.lv}`);
+  } else return;
+  save(); draw();
+});
+document.head.insertAdjacentHTML('beforeend', `<style>
+.bag{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:4px}
+.bag .card{font-size:12px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;padding:6px 2px}
+#sheet{position:fixed;left:8px;right:8px;bottom:8px;max-width:464px;margin:auto;background:#0c1a44;border:3px solid #e9a93b;border-radius:10px;padding:6px;z-index:20}
+#drops{position:fixed;inset:0;overflow:auto;background:#0c1a44f8;padding:12px;z-index:50}
+</style>`);
+save(); draw();
+
+// ========== อินฟินิตี้: บอส 10 แบบ + อัศวินดำ ==========
+// ชื่อ, สีหลัก, สีรอง, ชื่ออาวุธ, ชื่อผ้าคลุม, รูป
+const INF = [
+ ['สไลม์ราชา','#4ade80','#15803d','กระบองวุ้น','ผ้าคลุมเมือกมรกต',['.....y.yy.y.....','.....yyyyyy.....','....aaaaaaaa....','..aawwaaaaaaaa..','.aawaaaaaaaaaaa.','.aaakkaaaakkaaa.','aaaakkaaaakkaaaa','aaaaaakkkkaaaaaa','abaaaaaaaaaaaaba','bbbbbbbbbbbbbbbb']],
+ ['ค้างคาวโลหิต','#dc2626','#450a0a','เขี้ยวสังหาร','ปีกราตรี',['b..............b','bb....a..a....bb','bbb...aaaa...bbb','bbbb.aaaaaa.bbbb','bbbbbayaayabbbbb','bbbbbaaaaaabbbbb','bb.bbawkkwabb.bb','b...b.aaaa.b...b','......a..a......','.....kk..kk.....']],
+ ['เห็ดพิษยักษ์','#c026d3','#fde68a','คทาสปอร์','ผ้าคลุมดอกเห็ด',['.....aaaaaa.....','..aaawwaaaaaaa..','.aawwwwaaawwaaa.','aaawwaaaaawwaaaa','aaaaaaaaaaaaaaaa','...bbbbbbbbbb...','...bbkbbbbkbb...','...bbbbkkbbbb...','....bbbbbbbb....','...bbb....bbb...']],
+ ['ปูเกราะเพลิง','#f97316','#9a3412','ก้ามหลอมเหลว','เกราะหลังเพลิง',['aa............aa','a.a..w....w..a.a','aaa..k....k..aaa','.aa..a....a..aa.','..aaaaaaaaaaaa..','..aabbaaaabbaa..','.aaaaakkkkaaaaa.','..bbbbbbbbbbbb..','.b.b.b....b.b.b.','b..b..b..b..b..b']],
+ ['ผีผ้าขาว','#e0f2fe','#7dd3fc','โคมวิญญาณ','ผ้าคลุมหมอก',['.....aaaaaa.....','...aaaaaaaaaa...','..aaaaaaaaaaaa..','..aakkaaaakkaa..','..aakkaaaakkaa..','b.aaaaakkaaaaa.b','bbaaaaakkaaaaabb','..aaaaaaaaaaaa..','..abaaabbaaaba..','..b..bb..bb..b..']],
+ ['งูทะเลคราม','#2563eb','#22d3ee','ตรีศูลสมุทร','ครีบพิรุณ',['....bbbbb.......','...aaaaaaa......','..aaykaaaaa.....','..aaaaaaaaa.....','..wkwk.aaaa.....','........aaaa....','..aaaaa..aaaa.b.','.aaaaaaaaaaaabb.','aaabbbbaaaaaa.b.','.bbbbbbbbbbbb...']],
+ ['หุ่นทองแดง','#b45309','#57534e','ค้อนฟันเฟือง','แผ่นคลุมจักรกล',['.......y........','....aaaaaaaa....','....ayyaayya....','....aaaaaaaa....','.bb.bbbbbbbb.bb.','bbbaaaayyaaaabbb','bb.aaaayyaaaa.bb','bb.aaaaaaaaaa.bb','....bbb..bbb....','...bbbb..bbbb...']],
+ ['ต้นไม้ปีศาจ','#166534','#78350f','แส้รากไม้','ผ้าคลุมใบมรณะ',['..aaaa.aa.aaaa..','.aaaaaaaaaaaaaa.','aaaaaaaaaaaaaaaa','aa.aabbbbbbaa.aa','b...bbybbybb...b','bb..bbbbbbbb..bb','.bbbbbkwkwbbbbb.','....bbbbbbbb....','...bbbbbbbbbb...','..bb.bb..bb.bb..']],
+ ['แมงมุมม่วง','#7e22ce','#1e1b4b','ใยพิฆาต','ผ้าคลุมใยเงา',['b..b........b..b','.b..b......b..b.','..b..baaaab..b..','...bbaaaaaabb...','bbbbayayyayabbbb','...baaaaaaaab...','..b.awkaakwa.b..','.b..baaaaaab..b.','b..b..b..b..b..b','...b........b...']],
+ ['ไก่ฟ้าอัสนี','#eab308','#f8fafc','ขนนกสายฟ้า','ปีกพายุ',['.......yy.......','......aaaa......','.....akaaka.....','b....aayyaa....b','bb...aayyaa...bb','bbb.aaaaaaaa.bbb','bbbbaabbbbaabbbb','.bbbaabbbbaabbb.','....aaaaaaaa....','.....y....y.....']]];
+const KNIGHT = ['.........r..........','.......rrr........m.','......kkkkk......mm.','.....kaaaaak....mm..','.....kayyyak...mm...','..r..kaaaaak..mm....','.rrkkkkkkkkkkkm.....','.rrkaaabbaaaakbb....','rrrkaaabbaaakkb.....','rrr.kaaaaaak........','rrr.kkbbbbkk........','rrr.kaak.kaak.......','rr..kaak.kaak.......','r..kkkk...kkkk......'];
+const SWORD = ['.........ww','........waw','.......waw.','......waw..','.....waw...','.y..waw....','..ywaw.....','...yy......','..bbyy.....','.bb...y....'];
+const CAPE = ['...yyyyyy...','..yaaaaaay..','..aaaaaaaa..','.aaabaabaaa.','.aaabaabaaa.','.aabaaaabaa.','aaabaaaabaaa','aaaaaaaaaaaa','aa.aaaaaa.aa','a...aa.aa..a'];
+const GOLD = {a:'#fbbf24', b:'#b45309', y:'#fff7cc'};
+function addItem(k, name, rank, v, p, map, pal) {
+  SP[k] = {n:name, v, p}; RANK[k] = rank; PX[k] = sprite(map, pal);
+  SP[k + '_g'] = {n:'ทองคำ ' + name, v:v*3, p}; RANK[k + '_g'] = rank; PX[k + '_g'] = sprite(map, {...pal, ...GOLD, w:'#fff7cc'});
+}
+INF.forEach(([n,a,b,w,c], i) => {
+  addItem('b'+i+'w', w, 'Common', 15 + i*3, .2, SWORD, {a, b, y:b});
+  addItem('b'+i+'c', c, 'Epic', 45 + i*5, .02, CAPE, {a, b, y:'#fde047'});
+});
+addItem('kw', 'ดาบรัตติกาล', 'Legendary', 300, .01, SWORD, {a:'#4c1d95', b:'#111827', y:'#ef4444'});
+addItem('kc', 'ผ้าคลุมอัศวินดำ', 'Secret', 450, .001, CAPE, {a:'#1f2937', b:'#991b1b', y:'#ef4444'});
+addItem('kh', 'ตราราชันทมิฬ', 'Eternal', 700, .0001, CAPE, {a:'#111827', b:'#7c3aed', y:'#c4b5fd'});
+
+const infId = () => s.floor > 1000 ? -1 : (s.floor-1) % 10;
+const infKeys = id => id < 0 ? ['kw','kc','kh'] : ['b'+id+'w', 'b'+id+'c'];
+const infName = id => id < 0 ? 'อัศวินดำ' : INF[id][0];
+const bossCache = {};
+function bossArt(id, gold) {
+  const key = id + '/' + gold;
+  if (bossCache[key]) return bossCache[key];
+  const pal = id < 0 ? {a:'#374151', b:'#6b7280', y:'#ef4444', r:'#991b1b', m:'#c4b5fd'} : {a:INF[id][1], b:INF[id][2], y:'#fde047'};
+  return bossCache[key] = sprite(id < 0 ? KNIGHT : INF[id][5], gold ? {...pal, a:'#fbbf24', b:'#b45309', r:'#f59e0b'} : pal);
+}
+const paintInf = paint;
+paint = (c, map, x, y, size, pal) => {
+  if (map !== BOSS || s.mode !== 'inf') return paintInf(c, map, x, y, size, pal);
+  const art = bossArt(infId(), golden), w = 128, h = w * art.height / art.width;
+  c.imageSmoothingEnabled = false;
+  c.shadowColor = golden ? '#fde047' : '#f472b6'; c.shadowBlur = 14;
+  c.drawImage(art, x > 205 ? 190 : 186, 154 - h, w, h);
+  c.shadowBlur = 0;
+};
+
+// ---------- ดรอป + แสดงบนจอ ----------
+let lastDrop = 'ยังไม่มี';
+const winInf = win;
+win = () => {
+  const inf = s.mode === 'inf', id = infId(), gold = golden;
+  winInf();
+  if (!inf) return;
+  const got = [];
+  infKeys(id).forEach(base => {
+    if (!s.vip && Math.random() >= SP[base].p) return;
+    const k = gold && Math.random() < .5 ? base + '_g' : base; // บอสทอง: ครึ่งหนึ่งได้ของทอง
+    if ((has(k)?.c || 0) >= 10) return;
+    const first = !has(k);
+    give(k); got.push(SP[k].n);
+    if (first && (gold || id < 0)) queue.push({head:'คุณดรอปของแรร์!', name:SP[k].n, rank:RANK[k], color:RCOL[RANK[k]], img:PX[k].toDataURL()});
+  });
+  if (got.length) { lastDrop = got.join(', '); save(); draw(); show(); }
+};
+const strip = document.createElement('div');
+$('arena').after(strip);
+let stripHtml = '';
+setInterval(() => {
+  let h = '';
+  if (s.mode === 'inf') {
+    const id = infId();
+    h = row(`<b>${golden ? '✨ทองคำ ' : ''}${infName(id)}</b><br>` + infKeys(id).map(k =>
+      `${pic(k)} ${SP[k].n} ${s.vip ? '100' : SP[k].p*100}%`).join('<br>')) + row('ดรอปล่าสุด: ' + lastDrop);
+  }
+  if (h !== stripHtml) strip.innerHTML = stripHtml = h;
+}, 200);
+const dropsBefore = dropList;
+dropList = () => dropsBefore() + (s.mode !== 'inf' ? '' : row('<b>ของประจำบอส</b> (บอสทอง: 50% เป็นของทองคำ พลัง x3)')
+  + [...INF.keys(), -1].map(id => row(`<b>${infName(id)}</b>${id < 0 ? ' (ชั้น 1001+)' : ''}<br>`
+    + infKeys(id).map(k => `${pic(k)} ${SP[k].n} ${SP[k].p*100}%`).join('<br>'))).join(''));
+ACT.deep = () => { s.floor = 1001; s.mode = 'inf'; spawn(); };
+const codeBefore = PANELS.code;
+PANELS.code = () => codeBefore() + (s.vip ? row('แอดมิน', btn('deep','ไปชั้น 1001')) : '');
+save(); draw();
+
+// ========== แก้บั๊ก: เลือดอินฟินิตี้พุ่งจนตีไม่ตายในชั้นสูง ==========
+const spawnHp = spawn;
+spawn = () => {
+  spawnHp();
+  if (s.mode === 'inf') hp = max = 300 * 1.18 ** Math.min(s.floor-1, 60) * (1 + Math.max(0, s.floor-61)*.05) * (golden ? 3 : 1);
+};
+spawn();
+
+// ========== เล่นกับเพื่อน 2 คน + ส่งเกียร์ (PeerJS) ==========
+let peer, conn, friend = null, code = '', note = '', pending = null, offer = null;
+const net = document.createElement('div'); net.id = 'drops'; net.hidden = true;
+const netBtn = document.createElement('button'); netBtn.textContent = '👥 เล่นกับเพื่อน';
+$('arena').before(netBtn); document.body.append(net);
+const send = m => { if (conn && conn.open) conn.send(m); };
+function netDraw() {
+  if (net.hidden) return;
+  let h = row('<b>เล่นกับเพื่อน</b>', '<button data-n="shut">ปิด</button>') + (note ? row(note) : '');
+  if (!conn) h += code ? row(`รหัสห้องของคุณ<br><b style="font-size:40px">${code}</b><br>รอเพื่อนเข้าร่วม`)
+    : row('คุณเป็นหัวห้อง', '<button data-n="host">สร้างเซิร์ฟ</button>')
+      + row('<input id="rc" inputmode="numeric" maxlength="4" placeholder="รหัส 4 หลัก">', '<button data-n="join">เข้าร่วม</button>');
+  if (friend) h += row(`เพื่อน: ค่าพลัง ${fmt(friend.power)}<br>โหมด ${MODES[friend.mode][0]} ชั้น ${friend.floor}`)
+    + '<div class="bag">' + friend.team.map(i => `<div class="card"><img src="${ICONS[i]}" alt=""><br>${HEROES[i][0]}</div>`).join('') + '</div>';
+  if (offer) h += row(`เพื่อนจะให้ ${SP[offer.k].n}`, '<button data-n="yes">รับ</button> <button data-n="no">ไม่รับ</button>');
+  if (conn && conn.open) h += row('<b>ส่งเกียร์ให้เพื่อน</b> (ครั้งละ 1 ชิ้น)')
+    + (s.inv.filter(x => SP[x.k]).map(x => row(`${pic(x.k)} ${SP[x.k].n} x${x.c}`, `<button data-n="give:${x.k}">ส่ง</button>`)).join('') || row('ยังไม่มีเกียร์'));
+  if (net.dataset.h !== h) { net.innerHTML = h; net.dataset.h = h; }
+}
+function hello() { send({type:'state', power:rating(), mode:s.mode, floor:s.floor, team:team().map(Number)}); }
+function wire(c) {
+  conn = c;
+  c.on('open', () => { note = 'เชื่อมต่อกับเพื่อนแล้ว'; say(note); hello(); netDraw(); });
+  c.on('close', () => { conn = friend = offer = pending = null; note = 'เพื่อนออกจากห้องแล้ว'; netDraw(); });
+  c.on('data', m => { // ตรวจข้อมูลที่รับมาก่อนใช้ทุกครั้ง
+    if (!m || typeof m !== 'object') return;
+    const valid = typeof m.k === 'string' && Object.hasOwn(SP, m.k);
+    if (m.type === 'state' && MODES[m.mode] && Array.isArray(m.team))
+      friend = {power:+m.power || 0, mode:m.mode, floor:Math.floor(+m.floor) || 1, team:m.team.filter(i => HEROES[i]).slice(0,4)};
+    if (m.type === 'offer' && valid) { offer = {k:m.k}; net.hidden = false; }
+    if (m.type === 'no') { pending = null; note = 'เพื่อนไม่รับ หรือของเต็ม 10'; }
+    if (m.type === 'yes' && pending) { // ผู้ส่ง: หักของแล้วจึงส่ง
+      const x = has(pending), k = pending; pending = null;
+      if (x) {
+        send({type:'item', k, lv:x.lv || 0});
+        if (--x.c < 1) s.inv.splice(s.inv.indexOf(x), 1);
+        note = 'ส่ง ' + SP[k].n + ' แล้ว'; save(); draw();
+      }
+    }
+    if (m.type === 'item' && valid && offer && offer.k === m.k && offer.ok) {
+      const isNew = !has(m.k); give(m.k);
+      if (isNew) has(m.k).lv = Math.min(20, Math.max(0, Math.floor(+m.lv) || 0));
+      note = 'ได้รับ ' + SP[m.k].n; offer = null; save(); draw();
+    }
+    netDraw();
+  });
+}
+const ROOM = 'animeafk-phaiboun-';
+function start(join, tries = 0) {
+  if (!window.Peer) { note = 'โหลดระบบออนไลน์ไม่ได้ เช็กอินเทอร์เน็ตแล้วรีเฟรช'; return netDraw(); }
+  peer?.destroy(); conn = null; code = '';
+  const mine = String(1000 + Math.random()*9000 | 0);
+  note = join ? 'กำลังเข้าร่วม...' : 'กำลังสร้างห้อง...';
+  peer = join ? new Peer() : new Peer(ROOM + mine);
+  peer.on('open', () => {
+    if (join) wire(peer.connect(ROOM + join));
+    else { code = mine; note = ''; }
+    netDraw();
+  });
+  peer.on('connection', c => { if (conn) c.on('open', () => c.close()); else wire(c); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && tries < 5) return start(null, tries+1); // รหัสซ้ำ สุ่มใหม่
+    note = e.type === 'peer-unavailable' ? 'ไม่พบห้องรหัสนี้' : 'เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง';
+    conn = null; netDraw();
+  });
+  netDraw();
+}
+netBtn.onclick = () => { net.hidden = false; net.dataset.h = ''; netDraw(); };
+net.onclick = e => {
+  const [cmd, k] = (e.target.closest('button')?.dataset.n || '').split(':');
+  if (cmd === 'shut') net.hidden = true;
+  if (cmd === 'host') start();
+  if (cmd === 'join') {
+    const v = $('rc').value.trim();
+    if (/^\d{4}$/.test(v)) start(v); else note = 'ใส่รหัสเป็นตัวเลข 4 หลัก';
+  }
+  if (cmd === 'give' && has(k) && !pending) { pending = k; note = 'รอเพื่อนกดรับ'; send({type:'offer', k}); }
+  if (cmd === 'yes' && offer) {
+    if ((has(offer.k)?.c || 0) >= 10) { send({type:'no'}); offer = null; }
+    else { offer.ok = true; send({type:'yes'}); }
+  }
+  if (cmd === 'no') { send({type:'no'}); offer = null; }
+  netDraw();
+};
+setInterval(hello, 2000);
+const lib = document.createElement('script');
+lib.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
+document.head.append(lib);
+</script>
+</body>
+</html>
