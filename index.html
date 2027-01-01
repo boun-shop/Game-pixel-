@@ -71,7 +71,7 @@ if(!USER){
 <script>
 const $ = id => document.getElementById(id);
 const RAR = {R:['#9fb0c8',80], SR:['#4fa8ff',16], SSR:['#c470ff',3.5], UR:['#ffb020',.45], SECRET:['#ff3d6e',.05], 'E-ternal':['#ffffff',.0001]};
-const HEROES = [['นินจาฝึกหัด', '🥷', 'R', 20], ['นักดาบหมู่บ้าน', '🗡️', 'R', 28], ['จอมเวทเพลิง', '🧙', 'SR', 60], ['สาวหูแมว', '🐱', 'SR', 72], ['ซามูไรสายฟ้า', '⚡', 'SSR', 180], ['เจ้าหญิงน้ำแข็ง', '❄️', 'SSR', 200], ['ราชาวิญญาณ', '👑', 'UR', 500], ['สิงห์เพลิงแดง', '🦁', 'UR', 540], ['เทพนักรบไร้พ่าย', '🐉', 'SECRET', 1500], ['กรวดจิ๋ว', '', 'R', 30], ['วุ้นสายฟ้า', '', 'SR', 90], ['ด้วงเกราะส้ม', '', 'SSR', 230], ['จิ้งจอกจันทรา', '', 'UR', 650], ['มังกรผลึกชมพู', '', 'SECRET', 2200], ['เทพีรุ่งอรุณ', '', 'E-ternal', 6000], ['ลิลิธ ทูตดำแดง', '', 'SECRET', 5000], ['เซราฟิลิธ ร่างรวม', '', 'E-ternal', 9000], ['พลธนูหิมะ', '', 'R', 26], ['อัศวินโล่เหล็ก (แทงก์)', '', 'SR', 55], ['นักหอกคราม', '', 'SSR', 210], ['ราชินีเงาจันทร์', '', 'UR', 600], ['เอเลี่ยนหนวดฟ้า', '', 'SR', 85], ['การ์เดียนอุกกาบาต (แทงก์)', '', 'SSR', 170], ['จักรพรรดิเนบิวลา', '', 'UR', 800], ['โนวา ผู้กลืนดาว', '', 'E-ternal', 10000]];
+const HEROES = [['นินจาฝึกหัด', '🥷', 'R', 20], ['นักดาบหมู่บ้าน', '🗡️', 'R', 28], ['จอมเวทเพลิง', '🧙', 'SR', 60], ['สาวหูแมว', '🐱', 'SR', 72], ['ซามูไรสายฟ้า', '⚡', 'SSR', 180], ['เจ้าหญิงน้ำแข็ง', '❄️', 'SSR', 200], ['ราชาวิญญาณ', '👑', 'UR', 500], ['สิงห์เพลิงแดง', '🦁', 'UR', 540], ['เทพนักรบไร้พ่าย', '🐉', 'SECRET', 1500], ['กรวดจิ๋ว', '', 'R', 30], ['วุ้นสายฟ้า', '', 'SR', 90], ['ด้วงเกราะส้ม', '', 'SSR', 230], ['จิ้งจอกจันทรา', '', 'UR', 650], ['มังกรผลึกชมพู', '', 'SECRET', 2200], ['เทพีรุ่งอรุณ', '', 'E-ternal', 6000], ['ลิลิธ ทูตดำแดง', '', 'SECRET', 5000], ['เซราฟิลิธ ร่างรวม', '', 'E-ternal', 9000], ['พลธนูหิมะ', '', 'R', 26], ['อัศวินโล่เหล็ก (แทงก์)', '', 'SR', 55], ['นักหอกคราม', '', 'SSR', 210], ['ราชินีเงาจันทร์', '', 'UR', 600], ['เอเลี่ยนหนวดฟ้า', '', 'SR', 85], ['การ์เดียนอุกกาบาต (แทงก์)', '', 'SSR', 170], ['จักรพรรดิเนบิวลา', '', 'UR', 800], ['โนวา ผู้กลืนดาว', '', 'E-ternal', 10000], ['อัศวินโล่ศักดิ์สิทธิ์','🛡️','SSR',260], ['ผู้พิทักษ์ปราสาทเหล็ก','🛡️','UR',760], ['ไททันเกราะเพชร','🛡️','SECRET',3200]];
 const EVENT_END = new Date('2027-01-10T23:59:59+07:00');
 const MODES = {
  easy:['ง่าย','👺',200,15], hard:['ยาก','👹',3000,80], insane:['โคตรยาก','🐲',60000,900],
@@ -212,18 +212,6 @@ document.addEventListener('click', e => {
   if (d.a) ACT[d.a]();
   save(); draw();
 });
-setInterval(() => {
-  const dt = .2 * s.speed;
-  hp -= Math.min(dps(), max / (phase ? 4 : 2)) * dt; timer -= dt;
-  if (hp <= 0) win();
-  else if (s.mode === 'raid' && timer <= 0) { say('หมดเวลา! อัปทีมแล้วลองใหม่'); spawn(); }
-  $('gem').textContent = fmt(s.gem); $('pgem').textContent = fmt(s.pgem);
-  $('hpbar').style.width = Math.max(0, hp/max*100) + '%';
-  $('hptext').textContent = `HP ${fmt(Math.max(0,hp))} | ดาเมจ ${fmt(dps())}/วิ`;
-  $('stage').textContent = MODES[s.mode][0]
-    + (s.mode === 'inf' ? ' ชั้น ' + s.floor : '') + (s.mode === 'raid' ? ` เหลือ ${Math.ceil(timer)} วิ` : '');
-}, 200);
-
 // ---------- กราฟิกพิกเซล 2D ----------
 // ตัวอักษร 1 ตัว = 1 พิกเซล: k=ขอบ h=ผม s=ผิว c=ชุด w=ขาว
 const HERO = ['....hhhh....','..hhhhhhhh..','.hhhhhhhhhh.','.hhsssssshh.','.hsskssksh..','..ssssssss..','...ssssss...','..cccwwccc..','.scccwwcccs.','.s.cccccc.s.','...cccccc...','...cc..cc...','...cc..cc...','..kkk..kkk..'];
@@ -340,7 +328,7 @@ setInterval(scene, 80);
 spawn(); draw();
 
 // ========== ส่วนเสริม: จัดทีม, เกียร์+อาร์ติแฟกต์, บอสเรด ==========
-s.team = s.team || []; s.inv = s.inv || []; s.eq = s.eq || {}; s.boss = s.boss || 0; const wantBoss = s.boss; if (s.boss > 2) s.boss = 0;
+const wantBoss2 = s.boss || 0; s.team = s.team || []; s.inv = s.inv || []; s.eq = s.eq || {}; s.boss = s.boss || 0; const wantBoss = s.boss; if (s.boss > 2) s.boss = 0;
 let hv = null, phase = 0;
 
 // ---------- ทีมและพลังฮีโร่ ----------
@@ -870,12 +858,6 @@ setInterval(() => {
   stopBtn.hidden = !has('glove');
   stopBtn.textContent = stopCd ? `หยุดเวลา ${Math.ceil(stopCd)}` : 'หยุดเวลา';
   hud.textContent = `⚔️ ค่าพลัง ${fmt(rating())}`;
-  if (stop) return;
-  cast += .1;
-  if (cast < 2.5) return;
-  cast = 0;
-  if (team().map(Number).includes(14)) castText = '🔒 เทพีรุ่งอรุณผนึกสกิลบอส';
-  else { castText = 'บอสใช้คลื่นนรก!'; hp = Math.min(max, hp + max*.08); team().forEach(i => cool[i] = (cool[i] || 0) + 3); tone(90, .6, 'sine', .15); }
 }, 100);
 
 // ---------- ภาพบอสใหม่ ----------
@@ -1359,26 +1341,16 @@ dropList = () => dropsChain() + (s.mode === 'xmas' ? row(`${pic('xchain')} โ�
 if (!s.vip) { s.god = false; if (s.speed === 100) s.speed = 1; }
 Object.assign(ACT, {
   turbo: () => { s.speed = s.speed === 100 ? 1 : 100; say(s.speed === 100 ? '⏩ ข้ามเวลา x100' : 'กลับเป็น x1'); },
-  god: () => { s.god = !s.god; say('ฆ่าบอสอัตโนมัติ: ' + (s.god ? 'เปิด' : 'ปิด')); },
+  god: () => { s.god = !s.god; say('ทีมอมตะ: ' + (s.god ? 'เปิด' : 'ปิด')); },
   rich: () => { s.gem += 1e12; s.pgem += 1e9; s.fp += 1e9; s.potion += 999; say('เสกทรัพยากรมหาศาลแล้ว'); },
   heroes: () => { HEROES.forEach((h,i) => { s.own[i] = 10; s.fl[i] = 60; }); say('ฮีโร่ครบ x10 Lv.60'); },
   gears: () => { Object.keys(SP).forEach(k => { if (!has(k)) give(k); const x = has(k); x.c = 10; x.lv = 20; }); say('เกียร์ครบ x10 Lv.20'); }
 });
 const codeCheat = PANELS.code;
 PANELS.code = () => codeCheat() + (s.vip ? [['turbo', s.speed === 100 ? 'หยุดข้ามเวลา' : 'ข้ามเวลา x100'],
-  ['god', s.god ? 'ปิดฆ่าอัตโนมัติ' : 'ฆ่าบอสอัตโนมัติ'], ['rich','ทรัพยากรล้นคลัง'], ['heroes','ฮีโร่เต็มขั้น'], ['gears','เกียร์ครบเต็มขั้น']]
+  ['god', s.god ? 'ปิดทีมอมตะ' : 'ทีมอมตะ'], ['rich','ทรัพยากรล้นคลัง'], ['heroes','ฮีโร่เต็มขั้น'], ['gears','เกียร์ครบเต็มขั้น']]
   .map(([a,t]) => row('แอดมินโกง', btn(a,t))).join('') : '');
 
-setInterval(() => {
-  if (s.god) hp = 0;
-  if (s.speed !== 100) return;
-  let t = 20; // เวลาในเกมต่อรอบ (วิ) ชนะได้หลายตัว สูงสุด 8
-  for (let k = 0; k < 8 && t > 0; k++) {
-    const d = dps(), need = hp / d;
-    if (need > t) { hp -= d*t; break; }
-    t -= need; win();
-  }
-}, 200);
 save(); draw();
 
 // ===== อัปเดตใหญ่ =====
@@ -1447,29 +1419,6 @@ useSkill = i => {
   const ready = !(cool[i] > 0) && team().includes(i) && hp > 0; skill0(i);
   if (ready && i == 16) { gate = 2; knight = 12; say('ประตูนรกและสวรรค์เปิด! อัศวินครึ่งเทพครึ่งมารโดดออกมาสู้'); }
 };
-setInterval(() => {
-  const dt = .2 * s.speed, t = team().map(Number), dio = s.mode === 'raid' && s.boss === 3;
-  gate = Math.max(0, gate - .2);
-  if (knight > 0) { knight -= dt; hp -= max * .02 * dt; }
-  if (bstop > 0) bstop -= .2;
-  if (s.god) { thp = 100; return; }
-  if (t.includes(15)) thp += 2*dt; if (t.includes(16)) thp += 4*dt;
-  thp += dt;
-  if ((bcd -= .2) <= 0) {
-    if (dio) {
-      bcd = 14; bstop = 8; thp -= 35; hp = Math.min(max, hp + max*.05);
-      say('ครอนอสหยุดเวลา 8 วิ! ปามีดใส่ทีมและดูดเลือด');
-    } else {
-      bcd = 4; const hard = s.mode === 'raid' ? 18 : {easy:5, hard:9, insane:13, inf:9, xmas:11}[s.mode];
-      thp -= hard; say(`บอสใช้สกิล! ทีมเสียเลือด ${hard}%`);
-    }
-  }
-  thp = Math.min(100, thp);
-  if (thp <= 0) {
-    if (t.includes(16) && !revived) { revived = true; thp = 100; say('เซราฟิลิธคืนชีพทีม!'); }
-    else { spawn(); say('ทีมล้ม! อัปเกรดแล้วลองใหม่'); }
-  }
-}, 200);
 setInterval(() => {
   g.save(); g.font = '12px Mitr, sans-serif';
   g.fillStyle = '#300'; g.fillRect(6,40,100,8); g.fillStyle = '#4ade80'; g.fillRect(6,40,Math.max(0,thp),8);
@@ -1543,13 +1492,6 @@ PANELS.trait=()=>row('เลือกตัวละคร',gsel('hero',Object.k
 const sp0=spawn;let army=0,acc=0,sk=0;
 spawn=()=>{sp0();army=acc=0};
 const stage=()=>s.mode!=='inf'||s.floor<1500?0:s.floor<2000?1:s.floor<5500?2:3;
-setInterval(()=>{const dt=.1*s.speed,t=team();
- thp=Math.min(100,thp+t.reduce((a,i)=>a+T(i)[3],0)*dt);
- if((sk+=dt)>=5){sk=0;hp-=dps()*t.reduce((a,i)=>a+T(i)[4],0)}
- const st=stage();if(!st){army=0;return}
- if(st===1){if((acc+=dt)>=2){acc%=2;army=Math.min(12,army+1)}}else army=0;
- // ดาเมจนี้ไม่สนการหยุดเวลา
- if(!s.god)thp-=dt*(st===1?army*.2:st===2?2:3)},100);
 function man(x,y,open){g.fillStyle='#05050a';g.fillRect(x-11,y,22,40);g.beginPath();g.arc(x,y-4,11,0,7);g.fill();
  if(open){g.fillStyle='#ffd2a6';g.fillRect(x-6,y-10,12,12);g.fillStyle='#38bdf8';g.fillRect(x-5,y-6,3,2);g.fillRect(x+2,y-6,3,2);
   g.strokeStyle='#7dd3fc';g.lineWidth=2;for(let k=0;k<7;k++){let a=k*.9,px=x+Math.cos(a)*16,py=y+14+Math.sin(a)*24;g.beginPath();g.moveTo(px,py);for(let j=0;j<3;j++)g.lineTo(px+=Math.random()*14-7,py+=Math.random()*14-7);g.stroke()}}
@@ -1613,7 +1555,6 @@ useSkill=i=>{
   if(r==='UR')thp=Math.min(100,thp+10);
   if(TANK.includes(+i)){thp=Math.min(100,thp+40);say(HEROES[i][0]+' ตั้งโล่ ฟื้นเลือดทีม 40%')}
 };
-setInterval(()=>{const n=team().filter(i=>TANK.includes(+i)).length;if(n&&thp>0)thp=Math.min(100,thp+n*.3*s.speed)},200);
 // ตู้อีเวนต์
 const evOld=eventSummon;
 eventSummon=n=>{
@@ -1973,14 +1914,6 @@ s.boss=RAID[wantBoss]?wantBoss:0;spawn();raidBar();lastPanel='';draw();
     }
     save();
   };
-  setInterval(() => {
-    const w = watchOf();
-    if (!w || s.god || hp <= 0) return;
-    const dt = .1 * s.speed;
-    thp -= w.dot * dt;
-    if (w.heal) hp = Math.min(max, hp + max * w.heal * dt);
-  }, 100);
-
   /* ---------- E) แทงค์ใหม่ 3 ตัว + โล่/ชุดเกราะ ---------- */
   const SHIELD = ['rrrrrrr', 'rzzzzzr', 'rzzbzzr', 'rzzzzzr', 'rzzzzzr', '.rzzzr.', '.rzzzr.', '.rzzzr.', '..rrr..'];
   const TANKS = [
@@ -2048,10 +1981,6 @@ s.boss=RAID[wantBoss]?wantBoss:0;spawn();raidBar();lastPanel='';draw();
     TANKS.forEach(k => { if (t.includes(k.id)) r += .25 * (1 + (s.ar[k.id] || 0) * .6); });
     return r;
   };
-  setInterval(() => {
-    const r = armorRegen();
-    if (r && !s.god) thp = Math.min(100, thp + r * .2 * s.speed);
-  }, 200);
   const armorCost = lv => 2000 * (lv + 1) * (lv + 1);
 
   /* ---------- แพเนลใหม่ ---------- */
@@ -2118,5 +2047,79 @@ s.boss=RAID[wantBoss]?wantBoss:0;spawn();raidBar();lastPanel='';draw();
 })();
 </script>
 
+<script>
+// ===== V2: ระบบต่อสู้ชุดเดียว + ฮีโร่/เกียร์ใหม่ + แอดมิน V2 =====
+(()=>{
+if(RAID[wantBoss2]) s.boss=wantBoss2;
+const H2=[['จิ้งจอกเก้าหาง','SSR',320,'#fb923c','#fff7ed','ไฟ'],['นักเวทพายุ','SSR',340,'#a5f3fc','#1d4ed8','สายฟ้า'],
+['มือปืนนีออน','UR',950,'#f0abfc','#0f172a','สายฟ้า'],['มังกรสาวสมุทร','UR',1000,'#38bdf8','#0f766e','น้ำ'],
+['ยมทูตจันทร์เลือด','SECRET',4200,'#e5e7eb','#7f1d1d','ไฟ'],['จักรพรรดินีน้ำแข็ง','SECRET',4600,'#e0f2fe','#3730a3','น้ำ'],
+['เทพสายฟ้าบรรพกาล','E-ternal',13000,'#fde047','#312e81','สายฟ้า'],['ผู้สร้างดวงดาว','E-ternal',15000,'#ffffff','#a21caf','']];
+const ids=H2.map(([n,r,p,h,c,el])=>{const i=HEROES.length;HEROES.push([n,'',r,p]);
+ SPR[i]=sprite(HERO,{h,c,s:'#ffd2a6',k:'#111',w:'#fde047'});ICONS[i]=SPR[i].toDataURL();if(el)ELEM[i]=el;
+ VOICE[i]=()=>seq([300+i*12,500+i*12,800+i*12],.08,.3,'triangle');return i});
+const G2=[['ดาบซากุระ','Epic',90],['โล่เต่าดำ','Epic',100],['ธนูหงส์เพลิง','Legendary',260],['หอกวารีเทพ','Legendary',280],
+['ถุงมือคชสาร','Legendary',300],['ปีกนางฟ้า','Secret',420],['หน้ากากอสูร','Secret',450],['แหวนจักรวาล','Secret',480],
+['ดาบพญานาค','Eternal',750],['มงกุฎจำปา','Eternal',800],['ตะเกียงดวงดาว','Eternal',850],['ค้อนฟ้าผ่า','DY',1200]];
+const gk=G2.map(([n,r,v],i)=>{const k='v2g'+i,h=i*30;addItem(k,n,r,v,.01,i%2?CAPE:SWORD,{a:`hsl(${h},80%,60%)`,b:`hsl(${h},60%,28%)`,y:'#fde047'});return k});
+const norm=t=>t.normalize('NFC').replace(/[\s\u200B-\u200D\uFEFF]/g,'').replace(/\u0ECD\u0EB2/g,'\u0EB3').replace(/\u0ECD\u0EC9\u0EB2/g,'\u0EC9\u0EB3');
+const code0=ACT.code;
+ACT.code=()=>{if(norm($('code').value)!==norm('ກຳກ້າ'))return code0();
+ s.vip=s.v2=s.god=true;ids.forEach(i=>s.own[i]=s.own[i]||1);say('ปลดล็อกแอดมิน V2! เพชร x1,000 ทีมอมตะ ได้ฮีโร่ใหม่ครบ')};
+ACT.v2s=()=>{if(s.gem<500)return say('เพชรไม่พอ');s.gem-=500;const x=Math.random()*100;
+ const r=x<.2?'E-ternal':x<2?'SECRET':x<15?'UR':'SSR',pool=ids.filter(i=>HEROES[i][2]===r),i=pool[Math.random()*pool.length|0];
+ s.own[i]=(s.own[i]||0)+1;say('ได้: '+HEROES[i][0]+' ('+r+')')};
+PANELS.v2=()=>row('<b>ตู้ฮีโร่ V2</b> (500💎): SSR 85%, UR 13%, SECRET 1.8%, E-ternal 0.2%',btn('v2s','สุ่ม'))
+ +ids.map(i=>row(`<img src="${ICONS[i]}" alt=""> ${HEROES[i][0]}`,HEROES[i][2]+(s.own[i]?' x'+s.own[i]:''))).join('')
+ +row('<b>เกียร์ใหม่ 12 ชิ้น</b> ดรอป 6% ต่อบอส (V2 ได้ 100%)')+gk.map(k=>row(`${pic(k)} ${SP[k].n}`,RANK[k]+(has(k)?' ✅':''))).join('');
+const draw0=draw;draw=()=>{draw0();const t=$('tabs');if(!t.querySelector('[data-t=v2]'))t.insertAdjacentHTML('beforeend','<button data-t="v2">✨ V2</button>');
+ t.querySelector('[data-t=v2]').className=tab==='v2'?'on':'';if(s.v2)$('vip').textContent='🔱 แอดมิน V2'};
+const win0=win;win=()=>{const gem=s.gem;win0();const got=s.gem-gem;if(s.v2&&got>0)s.gem+=got*999;
+ if(s.v2||Math.random()<.06){const k=gk[Math.random()*gk.length|0];if((has(k)?.c||0)<10){give(k);say('ชนะ! ได้เกียร์ '+SP[k].n)}}
+ const loose=s.inv.filter(x=>!x.k).sort((a,b)=>b.v-a.v);if(loose.length>40){const del=new Set(loose.slice(40));s.inv=s.inv.filter(x=>!del.has(x))}
+ save();draw()};
+// สกิลเร่งดาเมจชั่วครู่ แทนการตัดเลือดทันที
+let boost=0,wait=0,slash=0;
+const skill0=useSkill;useSkill=i=>{const h=hp,c=cool[i]||0;skill0(i);hp=h;if((cool[i]||0)>c)boost=1};
+const TK={25:.6,26:1,27:1.6,18:.6,22:.8,11:.8};
+setInterval(()=>{const dt=.1,t=team().map(Number);
+ $('gem').textContent=fmt(s.gem);$('pgem').textContent=fmt(s.pgem);
+ if(wait>0)wait-=dt;else{
+  if((slash+=dt)>=5){slash=0;if(t.some(i=>T(i)[4]))boost=1}
+  // บอสอยู่ได้อย่างน้อย 2.5 วิ (ตอนใช้สกิล 2 วิ)
+  const cap=max/(boost>0?2:2.5),rate=s.v2?cap:Math.min(dps()*s.speed*(boost>0?1.25:1),cap);
+  boost-=dt;hp-=rate*dt;
+  if(!stop){
+   if(s.mode==='raid'&&(timer-=dt)<=0){say('หมดเวลา! อัปทีมแล้วลองใหม่');spawn()}
+   if(!s.god){const hit={easy:1,hard:2,insane:4,inf:s.floor>=6000?6:3,xmas:3,raid:4+(s.rlvl||0)*2}[s.mode];
+    const heal=t.reduce((a,i)=>a+(TK[i]||0)*(1+(s.ar?.[i]||0)*.3)+T(i)[3]+(i===15?2:i===16?4:0),1);
+    thp=Math.min(100,thp+(heal-hit)*dt);
+    if(thp<=0){say('ทีมล้ม! อัปเกรดแล้วลองใหม่');spawn()}}
+   else thp=100;
+  }
+  if(hp<=0){hp=0;win();wait=.4}
+ }
+ $('hpbar').style.width=Math.max(0,hp/max*100)+'%';
+ $('hptext').textContent=`HP ${fmt(Math.max(0,hp))} | ดาเมจ ${fmt(dps())}/วิ`;
+ $('stage').textContent=MODES[s.mode][0]+(s.mode==='inf'?' ชั้น '+s.floor:'')+(s.mode==='raid'?` เหลือ ${Math.ceil(timer)} วิ`:'');
+},100);
+// ฉากเดียว บอสตัวเดียว: แคนวาสใหม่ ภาพเก่าไม่ทับอีก
+const view=document.createElement('canvas');view.width=320;view.height=180;view.style.cssText='width:100%;image-rendering:pixelated';$('boss').replaceWith(view);
+const x=view.getContext('2d');let n=0;
+const art=()=>{if(s.mode==='raid')return [gunS,golemS,phase?fuseS:fireS,demon(0)][s.boss]||bossArt(RAID[s.boss].art,false);
+ if(s.mode==='inf')return bossArt(infId(),golden);return s.mode==='xmas'?demon(4):bossArt((s.wins||0)%10,false)};
+const fit=(im,cx,base,mw,mh)=>{if(!im)return;const k=Math.min(mw/im.width,mh/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,cx-w/2,base-h,w,h)};
+setInterval(()=>{n++;x.imageSmoothingEnabled=false;
+ const hue=s.mode==='inf'?(Math.floor((s.floor-1)/10)*47)%360:{easy:200,hard:10,insane:270,raid:170,xmas:220}[s.mode];
+ x.fillStyle=`hsl(${hue},55%,22%)`;x.fillRect(0,0,320,180);x.fillStyle=`hsl(${hue},40%,12%)`;x.fillRect(0,156,320,24);
+ team().slice(0,4).forEach((i,k)=>fit(SPR[i],34+(k%2)*60+((n+k*3)%12<2?6:0),k<2?100:160,54,56));
+ if(wait<=0)fit(art(),238+(n%8<2?3:0),158,136,124);
+ x.fillStyle='#300';x.fillRect(6,8,100,8);x.fillStyle='#4ade80';x.fillRect(6,8,Math.max(0,thp),8);
+ x.fillStyle='#fff';x.font='12px Mitr,sans-serif';x.fillText('เลือดทีม',112,16);
+ if(bossElem())x.fillText('ธาตุ: '+bossElem(),250,16);if(stop)x.fillText('⏳ เวลาหยุด',6,32);
+},80);
+save();draw();
+})();
+</script>
 </body>
 </html>
